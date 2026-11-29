@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { BarChart3, ChevronDown, FileDown, Lock } from 'lucide-react'
-import { FlujoDeCaja } from '../components/FlujoDeCaja'
-import { GastosPorCategoria } from '../components/GastosPorCategoria'
+
+
 import { KpiCard } from '../components/KpiCard'
 import { CuentasBancarias } from '../components/CuentasBancarias'
 import { Deudas } from '../components/Deudas'
@@ -19,6 +19,7 @@ import { armarTransferencia, patasDeLaTransferencia, type DatosTransferencia } f
 import { armarExtractos } from '../lib/extractoCuentaCorriente'
 import { vincularNotasDeCredito } from '../lib/vincularNotas'
 import type { Moneda } from '../lib/cotizaciones'
+import { AlEntrarEnPantalla } from '../components/AlEntrarEnPantalla'
 import { CuentasPendientes } from '../components/CuentasPendientes'
 import { IndicadorDolar } from '../components/IndicadorDolar'
 import { useCotizaciones } from '../lib/useCotizaciones'
@@ -32,7 +33,7 @@ import type { ComparacionKpi } from '../components/KpiCard'
 import { AlertasPanel } from '../components/AlertasPanel'
 import { Recomendaciones } from '../components/Recomendaciones'
 import { PresupuestoVsReal } from '../components/PresupuestoVsReal'
-import { Facturas } from '../components/Facturas'
+
 import { PremiumLock } from '../components/PremiumLock'
 import { PremiumUpgradeModal } from '../components/PremiumUpgradeModal'
 import { buildWhatsAppLink } from '../components/WhatsAppContact'
@@ -42,7 +43,7 @@ import { Cheques } from '../components/Cheques'
 import { PosicionIva } from '../components/PosicionIva'
 import { PosicionIngresosBrutos } from '../components/PosicionIngresosBrutos'
 import { Monotributo } from '../components/Monotributo'
-import { IngresosGastos } from '../components/IngresosGastos'
+
 import { InputMoneda } from '../components/InputMoneda'
 import { Patrimonio } from '../components/Patrimonio'
 import { Backup } from '../components/Backup'
@@ -243,6 +244,29 @@ interface Props {
   /** Plan Full (arriba de Medio) — desbloquea Cuentas corrientes, Remitos/presupuestos y
    * Cheques, el sistema de gestión de uso diario. */
   esFull?: boolean
+}
+
+
+// Estos cuatro traen recharts, que son 750 KB sin comprimir: más que toda la app junta. Cargados
+// de entrada, el navegador los baja antes de poder mostrar nada, aunque la persona no mire un
+// solo gráfico. En diferido, la pantalla aparece primero y los gráficos entran cuando están.
+const FlujoDeCaja = lazy(() => import('../components/FlujoDeCaja').then((m) => ({ default: m.FlujoDeCaja })))
+const GastosPorCategoria = lazy(() =>
+  import('../components/GastosPorCategoria').then((m) => ({ default: m.GastosPorCategoria })),
+)
+const Facturas = lazy(() => import('../components/Facturas').then((m) => ({ default: m.Facturas })))
+const IngresosGastos = lazy(() => import('../components/IngresosGastos').then((m) => ({ default: m.IngresosGastos })))
+
+/** Lo que ocupa el lugar de un gráfico mientras baja. Con alto propio, para que al aparecer no
+ * empuje hacia abajo lo que la persona ya estaba leyendo. */
+function CargandoGrafico() {
+  return (
+    <div
+      className="rounded-xl border"
+      style={{ borderColor: 'var(--border)', background: 'var(--surface-1)', minHeight: 180 }}
+      aria-hidden="true"
+    />
+  )
 }
 
 export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props) {
@@ -1958,11 +1982,13 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     >
       {aviso}
       {seccion === 'ingresosGastos' && (
-        <IngresosGastos
-          movimientos={movimientosDiariosVista}
-          onAgregar={handleAgregarMovimientoDiario}
-          onEliminar={handleEliminarMovimientoDiario}
-        />
+        <Suspense fallback={<CargandoGrafico />}>
+          <IngresosGastos
+            movimientos={movimientosDiariosVista}
+            onAgregar={handleAgregarMovimientoDiario}
+            onEliminar={handleEliminarMovimientoDiario}
+          />
+        </Suspense>
       )}
 
       {seccion === 'cobranzas' && (
@@ -2007,6 +2033,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           descripcion="Importá tus facturas, notas de crédito y débito (desde ARCA o a mano) y mirá ventas y compras netas, margen bruto por mes, tus principales clientes/proveedores y qué tan sana es tu facturación."
           onQuieroPremium={abrirPlanes}
         >
+          <Suspense fallback={<CargandoGrafico />}>
           <Facturas
             facturas={facturasCargadas}
             remitos={remitos}
@@ -2028,6 +2055,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
             onExportarContador={handleExportarContador}
             onDescargarInforme={handleDescargarInformeSalud}
           />
+          </Suspense>
         </PremiumLock>
       )}
 
@@ -2546,7 +2574,15 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           </section>
 
           <section className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <GastosPorCategoria categorias={categoriasDona.categorias} esReal={categoriasDona.esReal} />
+            {/* Los gráficos están abajo del Dashboard: su librería se baja recién cuando están
+                por verse, no antes de que la pantalla pueda mostrar nada. */}
+            <AlEntrarEnPantalla placeholder={<CargandoGrafico />}>
+              <Suspense fallback={<CargandoGrafico />}>
+                <GastosPorCategoria categorias={categoriasDona.categorias} esReal={categoriasDona.esReal} />
+              </Suspense>
+            </AlEntrarEnPantalla>
+            <AlEntrarEnPantalla placeholder={<CargandoGrafico />}>
+            <Suspense fallback={<CargandoGrafico />}>
             <FlujoDeCaja
               saldoInicial={saldoInicial}
               ingresos={ingresosProyeccion}
@@ -2561,6 +2597,8 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
               esPremium={esPremium}
               onQuierePremium={abrirPlanes}
             />
+            </Suspense>
+            </AlEntrarEnPantalla>
           </section>
 
           <div className="mb-8 flex flex-wrap items-center justify-end gap-3">

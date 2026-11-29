@@ -16,6 +16,7 @@
 // a alguien además le revoca las sesiones del lado del servidor.
 
 import type { User } from 'firebase/auth'
+import { conLimite } from './esperaLarga'
 import { auth } from './firebase'
 import { BLOQUES } from './negocioBloques'
 import type { BloqueDatos, Modulo } from './permisos'
@@ -63,7 +64,8 @@ export function accesoDesdeClaims(uid: string, claims: Record<string, unknown> |
  */
 export async function leerAcceso(usuario: User, refrescar = false): Promise<AccesoEmpresa> {
   try {
-    const { claims } = await usuario.getIdTokenResult(refrescar)
+    // Con límite: sin red, renovar el token no falla, se queda esperando — y con él la pantalla.
+    const { claims } = await conLimite(usuario.getIdTokenResult(refrescar), 8000, 'El servidor de la cuenta')
     return accesoDesdeClaims(usuario.uid, claims as Record<string, unknown>)
   } catch {
     // Sin red no se puede renovar el token. Tratarlo como dueño de su propia cuenta es el lado

@@ -116,23 +116,47 @@ function suscribirsePlanUsuario(uid: string, callback: (plan: PlanUsuario) => vo
   }
 }
 
-export function usePlanUsuario(uid: string | undefined): { cargando: boolean; plan: PlanUsuario } {
+/** Cuánto se espera al servidor antes de dar la conexión por caída. */
+const LIMITE_MS = 8000
+
+export function usePlanUsuario(uid: string | undefined): {
+  cargando: boolean
+  plan: PlanUsuario
+  /** El servidor no contestó a tiempo: no sabemos qué plan tiene. Distinto de "no tiene plan". */
+  sinRespuesta: boolean
+} {
   const [cargando, setCargando] = useState(true)
   const [plan, setPlan] = useState<PlanUsuario>(PLAN_VACIO)
+  const [sinRespuesta, setSinRespuesta] = useState(false)
 
   useEffect(() => {
     if (!uid) {
       setPlan(PLAN_VACIO)
       setCargando(false)
+      setSinRespuesta(false)
       return
     }
     setCargando(true)
+    setSinRespuesta(false)
+    // Sin red, el snapshot confirmado por el servidor no llega nunca y la pantalla se quedaba en
+    // "Cargando…" para siempre. Pasado el límite se deja de esperar, pero NO se concluye que no
+    // tiene plan: `sinRespuesta` dice que no sabemos, que es distinto, y evita que alguien con
+    // plan pago vea la pantalla de planes o se le dispare la prueba gratis por un rato sin señal.
+    const reloj = setTimeout(() => {
+      setSinRespuesta(true)
+      setCargando(false)
+    }, LIMITE_MS)
     const unsubscribe = suscribirsePlanUsuario(uid, (p) => {
+      clearTimeout(reloj)
       setPlan(p)
+      setSinRespuesta(false)
       setCargando(false)
     })
-    return unsubscribe
+    return () => {
+      clearTimeout(reloj)
+      unsubscribe()
+    }
   }, [uid])
 
-  return { cargando, plan }
+  return { cargando, plan, sinRespuesta }
 }

@@ -1,4 +1,12 @@
-import { jsPDF } from 'jspdf'
+// jspdf se carga recién cuando alguien descarga un PDF. Importado arriba son 405 KB que el
+// navegador baja al abrir la app, aunque la persona no descargue nada nunca — más de lo que pesa
+// media aplicación, para una función que se usa de vez en cuando.
+import type { jsPDF as TipoJsPDF } from 'jspdf'
+
+async function nuevoDocumento(): Promise<TipoJsPDF> {
+  const { jsPDF } = await import('jspdf')
+  return new jsPDF()
+}
 import type { SimulacionGuardada } from './history'
 import { formatoMoneda, formatoPorcentaje } from './finance'
 import type { Movimiento } from './movimientosSemana'
@@ -19,7 +27,7 @@ const NOMBRE_TIPO: Record<SimulacionGuardada['tipo'], string> = {
   jubilados: 'Préstamo para jubilados/pensionados (ANSES)',
 }
 
-function encabezado(doc: jsPDF, y: number): number {
+function encabezado(doc: TipoJsPDF, y: number): number {
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(16)
   doc.setTextColor(...NAVY)
@@ -32,7 +40,7 @@ function encabezado(doc: jsPDF, y: number): number {
 }
 
 function pieDePagina(
-  doc: jsPDF,
+  doc: TipoJsPDF,
   mensaje = 'Tasas de referencia — verificá siempre la tasa vigente con el banco antes de decidir. Asesoramiento: WhatsApp +54 9 2392 583117.',
 ) {
   const pageHeight = doc.internal.pageSize.getHeight()
@@ -43,7 +51,7 @@ function pieDePagina(
   doc.text(mensaje, 14, pageHeight - 10, { maxWidth: pageWidth - 28 })
 }
 
-function dibujarTablaSimulacion(doc: jsPDF, sim: SimulacionGuardada, yInicial: number): number {
+function dibujarTablaSimulacion(doc: TipoJsPDF, sim: SimulacionGuardada, yInicial: number): number {
   let y = yInicial
   const esHipotecario = sim.tipo === 'hipotecario'
 
@@ -129,8 +137,8 @@ function dibujarTablaSimulacion(doc: jsPDF, sim: SimulacionGuardada, yInicial: n
   return y + 8
 }
 
-export function descargarPdfSimulacion(sim: SimulacionGuardada) {
-  const doc = new jsPDF()
+export async function descargarPdfSimulacion(sim: SimulacionGuardada) {
+  const doc = await nuevoDocumento()
   let y = encabezado(doc, 20)
   y = dibujarTablaSimulacion(doc, sim, y)
   pieDePagina(doc)
@@ -138,9 +146,9 @@ export function descargarPdfSimulacion(sim: SimulacionGuardada) {
   doc.save(`simulacion-${sim.tipo}-${fechaArchivo}.pdf`)
 }
 
-export function descargarPdfHistorial(simulaciones: SimulacionGuardada[]) {
+export async function descargarPdfHistorial(simulaciones: SimulacionGuardada[]) {
   if (simulaciones.length === 0) return
-  const doc = new jsPDF()
+  const doc = await nuevoDocumento()
   let y = encabezado(doc, 20)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(9)
@@ -161,7 +169,7 @@ export function descargarPdfHistorial(simulaciones: SimulacionGuardada[]) {
   doc.save(`historial-simulaciones-${new Date().toISOString().slice(0, 10)}.pdf`)
 }
 
-function encabezadoCobranzas(doc: jsPDF, y: number): number {
+function encabezadoCobranzas(doc: TipoJsPDF, y: number): number {
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(16)
   doc.setTextColor(...NAVY)
@@ -173,8 +181,8 @@ function encabezadoCobranzas(doc: jsPDF, y: number): number {
   return y + 14
 }
 
-export function descargarPdfCobranzasSemanal(agrupacion: AgrupacionSemanal, movimientos: Movimiento[]) {
-  const doc = new jsPDF()
+export async function descargarPdfCobranzasSemanal(agrupacion: AgrupacionSemanal, movimientos: Movimiento[]) {
+  const doc = await nuevoDocumento()
   let y = encabezadoCobranzas(doc, 20)
 
   doc.setFont('helvetica', 'normal')

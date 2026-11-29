@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Calculator, Gift } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext'
+import { useEsperaLarga } from '../lib/esperaLarga'
 import { usePlanUsuario, pruebaVencida, diasRestantesPrueba, enPeriodoDeGracia, diasRestantesGracia } from '../lib/plan'
 import { EmpresasPage } from './EmpresasPage'
 import { PlanesEmpresa } from '../components/PlanesEmpresa'
@@ -41,6 +42,56 @@ function Marco({ children }: { children: React.ReactNode }) {
   )
 }
 
+/**
+ * Lo que se ve mientras carga. Pasados unos segundos deja de decir solo "Cargando…" y admite que
+ * algo no está respondiendo: un cartel que no cambia nunca hace pensar que la app se colgó, y la
+ * persona termina recargando a ciegas o cerrando.
+ */
+function PantallaCargando() {
+  const demorado = useEsperaLarga(true)
+  return (
+    <Marco>
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
+      {demorado && (
+        <div className="mt-3">
+          <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+            Está tardando más de lo normal. Puede ser tu conexión.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-2 rounded-lg px-4 py-1.5 text-sm font-semibold"
+            style={{ background: 'var(--series-blue)', color: '#fff' }}
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+    </Marco>
+  )
+}
+
+function PantallaSinConexion() {
+  return (
+    <Marco>
+      <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+        No pudimos conectarnos con el servidor
+      </p>
+      <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
+        Tus datos están a salvo: no se perdió nada. Revisá la conexión y volvé a intentar.
+      </p>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="mt-3 rounded-lg px-4 py-1.5 text-sm font-semibold"
+        style={{ background: 'var(--series-blue)', color: '#fff' }}
+      >
+        Reintentar
+      </button>
+    </Marco>
+  )
+}
+
 export function AccesoEmpresas() {
   const { user, cargando: cargandoAuth, habilitado } = useAuth()
   // Quién es: dueño de su cuenta, o empleado de la empresa de otro. De acá sale el uid con el que
@@ -48,7 +99,7 @@ export function AccesoEmpresas() {
   const { acceso, cargando: cargandoAcceso, refrescar: refrescarAcceso } = useAcceso()
   // El plan es el de la empresa. Un empleado no tiene plan propio y nunca va a tenerlo: paga el
   // dueño, y de ese plan depende qué módulos existen.
-  const { plan, cargando: cargandoPlan } = usePlanUsuario(acceso?.empresaId)
+  const { plan, cargando: cargandoPlan, sinRespuesta: planSinRespuesta } = usePlanUsuario(acceso?.empresaId)
   // El código del mail de invitación. Se guarda al montar y no se vuelve a leer de la URL: una
   // vez aceptada, limpiamos la dirección para que recargar no intente aceptarla de nuevo.
   const [codigoInvitacion, setCodigoInvitacion] = useState<string | null>(() =>
@@ -202,13 +253,13 @@ export function AccesoEmpresas() {
     return <EmpresasPage esPremium esFull />
   }
 
-  if (cargandoAuth || (user && cargandoAcceso) || (user && cargandoPlan) || (user && pideCodigo === null)) {
-    return (
-      <Marco>
-        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Cargando…</p>
-      </Marco>
-    )
-  }
+  const cargando = cargandoAuth || (user && cargandoAcceso) || (user && cargandoPlan) || (user && pideCodigo === null)
+  if (cargando) return <PantallaCargando />
+
+  // El servidor no contestó qué plan tiene. No es "no tiene plan": es que no sabemos, y mostrarle
+  // la pantalla de planes a alguien que paga —o peor, arrancarle la prueba gratis— sería inventar
+  // una respuesta que nadie dio. Se lo dice y se le da el botón que iba a apretar igual.
+  if (user && planSinRespuesta) return <PantallaSinConexion />
 
   // Antes que cualquier otra cosa de la cuenta: sin segundo factor no se muestra nada del negocio.
   if (user && pideCodigo) {
