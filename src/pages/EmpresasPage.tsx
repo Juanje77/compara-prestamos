@@ -2009,6 +2009,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
         >
           <Facturas
             facturas={facturasCargadas}
+            remitos={remitos}
             busquedaInicial={busquedaComprobantes}
             pagos={pagos}
             cuentas={esFull ? cuentas : undefined}
