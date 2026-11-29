@@ -368,6 +368,10 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     () => cargarNegocioData()?.cotizacionConfig ?? { casa: 'bolsa' },
   )
   const [configDolarAbierta, setConfigDolarAbierta] = useState(false)
+  /** Las metas de días de cobro por sector — ver plazoDeCobro.ts. */
+  const [objetivosDePlazo, setObjetivosDePlazo] = useState<Record<string, number>>(
+    () => cargarNegocioData()?.objetivosDePlazo ?? {},
+  )
   const estadoDolar = useCotizaciones({ casa: cotizacionConfig.casa, manual: cotizacionConfig.manual })
 
   // De acá para abajo, `facturas`, `cheques` y `pagos` son los importes YA PASADOS A PESOS. Los
@@ -452,7 +456,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
       datosEmisorFiscal, anticipos, productos, movimientosStock,
       movimientosTesoreria, movimientosBancarios, ivaManualPorMes, ingresosBrutosManualPorMes,
       movimientosDiarios, monotributo, tasaCrecimiento, nombreNegocio, actualizadoEn,
-      historialMensual, cotizacionConfig,
+      historialMensual, cotizacionConfig, objetivosDePlazo,
     }),
     [
       ingresos, meses, montos, cuentas, deudas, bienes, realManualPorMes, ventasManualPorMes,
@@ -460,7 +464,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
       datosEmisorFiscal, anticipos, productos, movimientosStock,
       movimientosTesoreria, movimientosBancarios, ivaManualPorMes, ingresosBrutosManualPorMes,
       movimientosDiarios, monotributo, tasaCrecimiento, nombreNegocio, actualizadoEn,
-      historialMensual, cotizacionConfig,
+      historialMensual, cotizacionConfig, objetivosDePlazo,
     ],
   )
 
@@ -548,6 +552,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           setNombreNegocio(d.nombreNegocio ?? '')
           setHistorialMensual(d.historialMensual ?? [])
           setCotizacionConfig(d.cotizacionConfig ?? { casa: 'bolsa' })
+          setObjetivosDePlazo(d.objetivosDePlazo ?? {})
         }
         setBackupsAutomaticos(datos.backupsIndex ?? [])
         // Se dispara con el dato recién leído de la nube (coherente entre sí, no hace falta
@@ -677,6 +682,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     setNombreNegocio(d.nombreNegocio ?? '')
     setHistorialMensual(d.historialMensual ?? [])
     setCotizacionConfig(d.cotizacionConfig ?? { casa: 'bolsa' })
+    setObjetivosDePlazo(d.objetivosDePlazo ?? {})
   }
 
   function handleObtenerBackupAutomatico(id: string) {
@@ -868,6 +874,17 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
       nombreNegocio,
       lado,
       extractos: armarExtractos(lado === 'cobrar' ? cuentaCorrienteCobrar : cuentaCorrientePagar, pagos, anticipos),
+    })
+  }
+
+  /** Fijar o sacar la meta de días de cobro de un sector. Sin valor, se saca: un cero diría
+   * "cobrar el mismo día", que no es una meta sino un error de tipeo. */
+  function handleCambiarObjetivoDePlazo(sectorId: string, dias: number | undefined) {
+    setObjetivosDePlazo((prev) => {
+      const siguiente = { ...prev }
+      if (dias && dias > 0) siguiente[sectorId] = Math.round(dias)
+      else delete siguiente[sectorId]
+      return siguiente
     })
   }
 
@@ -2037,6 +2054,8 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           <Facturas
             facturas={facturasCargadas}
             remitos={remitos}
+            objetivosDePlazo={objetivosDePlazo}
+            onCambiarObjetivoDePlazo={handleCambiarObjetivoDePlazo}
             busquedaInicial={busquedaComprobantes}
             pagos={pagos}
             cuentas={esFull ? cuentas : undefined}

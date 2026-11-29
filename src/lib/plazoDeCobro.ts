@@ -37,9 +37,18 @@ export interface TrabajoMedido {
   cobrado: boolean
 }
 
+/** Los objetivos de plazo, por id de sector. Un sector sin objetivo simplemente no tiene meta. */
+export type ObjetivosDePlazo = Record<string, number>
+
+export type CumplimientoObjetivo = 'cumple' | 'cerca' | 'no-cumple'
+
 export interface PlazoAgrupado {
   clave: string
   etiqueta: string
+  /** La meta de días fijada para este sector, si tiene. */
+  objetivo?: number
+  /** Cómo viene contra su meta. Falta si no hay meta o si todavía no se cobró nada. */
+  cumplimiento?: CumplimientoObjetivo
   /** Promedio de días de los trabajos ya cobrados. null si todavía no se cobró ninguno. */
   diasPromedio: number | null
   cantidadCobrados: number
@@ -136,13 +145,27 @@ export function medirTrabajos(
   return { trabajos, sinFechaDeCobro }
 }
 
-function agrupar(trabajos: TrabajoMedido[], clave: string, etiqueta: string): PlazoAgrupado {
+/**
+ * Cómo viene un promedio contra su meta. "Cerca" es hasta un 20% por encima: pasarse dos días de
+ * una meta de treinta no es lo mismo que pasarse quince, y pintar las dos cosas de rojo hace que
+ * el rojo deje de significar algo.
+ */
+export function evaluarObjetivo(diasPromedio: number, objetivo: number): CumplimientoObjetivo {
+  if (diasPromedio <= objetivo) return 'cumple'
+  return diasPromedio <= objetivo * 1.2 ? 'cerca' : 'no-cumple'
+}
+
+function agrupar(trabajos: TrabajoMedido[], clave: string, etiqueta: string, objetivo?: number): PlazoAgrupado {
   const cobrados = trabajos.filter((t) => t.cobrado)
   const enCurso = trabajos.filter((t) => !t.cobrado)
+  const diasPromedio = cobrados.length > 0 ? Math.round(cobrados.reduce((s, t) => s + t.dias, 0) / cobrados.length) : null
   return {
     clave,
     etiqueta,
-    diasPromedio: cobrados.length > 0 ? Math.round(cobrados.reduce((s, t) => s + t.dias, 0) / cobrados.length) : null,
+    objetivo,
+    // Sin cobros todavía no hay con qué comparar: no se dice que cumple ni que no.
+    cumplimiento: objetivo !== undefined && diasPromedio !== null ? evaluarObjetivo(diasPromedio, objetivo) : undefined,
+    diasPromedio,
     cantidadCobrados: cobrados.length,
     montoCobrado: cobrados.reduce((s, t) => s + t.monto, 0),
     cantidadEnCurso: enCurso.length,
@@ -167,6 +190,7 @@ export function calcularPlazoDeCobro(
   sectores: Sector[] = [],
   remitos: RemitoPresupuesto[] = [],
   hoyISO = new Date().toISOString().slice(0, 10),
+  objetivos: ObjetivosDePlazo = {},
 ): PlazoDeCobro {
   const { trabajos, sinFechaDeCobro } = medirTrabajos(facturas, pagos, remitos, hoyISO)
 
@@ -183,7 +207,9 @@ export function calcularPlazoDeCobro(
 
   return {
     porSector: ordenarPorPlazo(
-      [...porSectorId.entries()].map(([id, ts]) => agrupar(ts, id, id ? (nombreSector.get(id) ?? 'Sector borrado') : 'Sin sector')),
+      [...porSectorId.entries()].map(([id, ts]) =>
+        agrupar(ts, id, id ? (nombreSector.get(id) ?? 'Sector borrado') : 'Sin sector', objetivos[id]),
+      ),
     ),
     porCliente: ordenarPorPlazo([...porContraparte.entries()].map(([nombre, ts]) => agrupar(ts, nombre, nombre))),
     general: trabajos.length > 0 ? agrupar(trabajos, '', 'Todo el negocio') : null,

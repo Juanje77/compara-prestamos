@@ -36,7 +36,7 @@ import {
 } from '../lib/cfo'
 import { importarComprobantesArca, quitarDuplicados } from '../lib/arcaImport'
 import { candidatasParaNota } from '../lib/vincularNotas'
-import { calcularPlazoDeCobro } from '../lib/plazoDeCobro'
+import { calcularPlazoDeCobro, type ObjetivosDePlazo } from '../lib/plazoDeCobro'
 import { PlazoDeCobro } from './PlazoDeCobro'
 import { asignarSectorHabitual, sectorHabitualDe } from '../lib/sectorHabitual'
 import { formatoImporte, formatoMoneda, formatoPorcentaje } from '../lib/finance'
@@ -66,6 +66,9 @@ interface Props {
   sectores?: Sector[]
   /** Remitos ya facturados: dicen cuándo se entregó cada trabajo — ver plazoDeCobro.ts. */
   remitos?: RemitoPresupuesto[]
+  /** Las metas de días de cobro por sector, y cómo cambiarlas. */
+  objetivosDePlazo?: ObjetivosDePlazo
+  onCambiarObjetivoDePlazo?: (sectorId: string, dias: number | undefined) => void
   /** Catálogo de Stock, para armar líneas de producto/servicio al facturar directo sin pasar por
    * un remito — ver generarMovimientosDeFactura. Solo llega poblado en el plan Full. */
   productos?: Producto[]
@@ -190,7 +193,7 @@ function BotonExportarContador({ onExportar }: { onExportar: Props['onExportarCo
   )
 }
 
-export function Facturas({ facturas, busquedaInicial, pagos = [], cuentas, cuentaPorFactura = {}, sectores = [], remitos = [], productos = [], onAgregar, onImportarVarias, onVincularNota, onVincularNotasPendientes, onCambiar, onEliminar, emisorFiscal, onEmitida, onVaciar, onExportarContador, onDescargarInforme }: Props) {
+export function Facturas({ facturas, busquedaInicial, pagos = [], cuentas, cuentaPorFactura = {}, sectores = [], remitos = [], objetivosDePlazo = {}, onCambiarObjetivoDePlazo, productos = [], onAgregar, onImportarVarias, onVincularNota, onVincularNotasPendientes, onCambiar, onEliminar, emisorFiscal, onEmitida, onVaciar, onExportarContador, onDescargarInforme }: Props) {
   const [facturaAEmitir, setFacturaAEmitir] = useState<Factura | null>(null)
   const [facturaANotear, setFacturaANotear] = useState<Factura | null>(null)
   const [tipo, setTipo] = useState<TipoFactura>('emitida')
@@ -393,8 +396,8 @@ export function Facturas({ facturas, busquedaInicial, pagos = [], cuentas, cuent
   /** Notas de crédito sin factura asociada. Son las que se pueden intentar vincular de una. */
   /** Días entre la entrega y el cobro, abierto por sector y por cliente — ver plazoDeCobro.ts. */
   const plazoDeCobro = useMemo(
-    () => calcularPlazoDeCobro(facturas, pagos, sectores, remitos),
-    [facturas, pagos, sectores, remitos],
+    () => calcularPlazoDeCobro(facturas, pagos, sectores, remitos, undefined, objetivosDePlazo),
+    [facturas, pagos, sectores, remitos, objetivosDePlazo],
   )
 
   const notasSueltas = facturas.filter((f) => f.tipoComprobante === 'nota_credito' && !f.comprobanteAsociadoId).length
@@ -969,7 +972,11 @@ export function Facturas({ facturas, busquedaInicial, pagos = [], cuentas, cuent
               <div className="mt-5">
                 {/* El DSO de arriba es el promedio de la empresa; esto es el mismo número abierto
                     por sector y por cliente, que es lo que señala dónde hay algo que hacer. */}
-                <PlazoDeCobro datos={plazoDeCobro} haySectores={sectores.length > 0} />
+                <PlazoDeCobro
+                  datos={plazoDeCobro}
+                  haySectores={sectores.length > 0}
+                  onCambiarObjetivo={onCambiarObjetivoDePlazo}
+                />
               </div>
 
               <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2">

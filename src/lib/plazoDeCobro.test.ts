@@ -148,3 +148,47 @@ describe('calcularPlazoDeCobro', () => {
     expect(calcularPlazoDeCobro([], [], [], [], HOY).general).toBe(null)
   })
 })
+
+describe('objetivos de plazo por sector', () => {
+  const sectores: Sector[] = [{ id: 'metal', nombre: 'Metalúrgica' }, { id: 'obra', nombre: 'Obra civil' }]
+  const conPlazo = (id: string, sectorId: string, dias: number) => ({
+    factura: f({ id, sectorId, fecha: '2026-10-01' }),
+    pago: pago(id, new Date(Date.UTC(2026, 9, 1 + dias)).toISOString().slice(0, 10)),
+  })
+
+  it('marca cumple cuando está dentro de la meta', () => {
+    const { factura, pago: p } = conPlazo('a', 'metal', 25)
+    const r = calcularPlazoDeCobro([factura], [p], sectores, [], HOY, { metal: 30 })
+    expect(r.porSector[0]).toMatchObject({ objetivo: 30, diasPromedio: 25, cumplimiento: 'cumple' })
+  })
+
+  it('justo en la meta cumple', () => {
+    const { factura, pago: p } = conPlazo('a', 'metal', 30)
+    expect(calcularPlazoDeCobro([factura], [p], sectores, [], HOY, { metal: 30 }).porSector[0].cumplimiento).toBe('cumple')
+  })
+
+  it('pasarse poco es "cerca", no rojo', () => {
+    // Pasarse dos días de treinta no es lo mismo que pasarse quince, y pintar las dos de rojo
+    // hace que el rojo deje de significar algo.
+    const { factura, pago: p } = conPlazo('a', 'metal', 35)
+    expect(calcularPlazoDeCobro([factura], [p], sectores, [], HOY, { metal: 30 }).porSector[0].cumplimiento).toBe('cerca')
+  })
+
+  it('pasarse mucho no cumple', () => {
+    const { factura, pago: p } = conPlazo('a', 'metal', 60)
+    expect(calcularPlazoDeCobro([factura], [p], sectores, [], HOY, { metal: 30 }).porSector[0].cumplimiento).toBe('no-cumple')
+  })
+
+  it('un sector sin meta no se evalúa', () => {
+    const { factura, pago: p } = conPlazo('a', 'obra', 90)
+    const r = calcularPlazoDeCobro([factura], [p], sectores, [], HOY, { metal: 30 })
+    expect(r.porSector[0].objetivo).toBeUndefined()
+    expect(r.porSector[0].cumplimiento).toBeUndefined()
+  })
+
+  it('con meta pero sin nada cobrado todavía, no se dice que cumple ni que no', () => {
+    const r = calcularPlazoDeCobro([f({ id: 'a', sectorId: 'metal' })], [], sectores, [], HOY, { metal: 30 })
+    expect(r.porSector[0].objetivo).toBe(30)
+    expect(r.porSector[0].cumplimiento).toBeUndefined()
+  })
+})

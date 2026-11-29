@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Clock } from 'lucide-react'
 import { formatoMoneda } from '../lib/finance'
-import type { PlazoAgrupado, PlazoDeCobro as Datos } from '../lib/plazoDeCobro'
+import type { CumplimientoObjetivo, PlazoAgrupado, PlazoDeCobro as Datos } from '../lib/plazoDeCobro'
 
 // Cuántos días pasan entre que se termina un trabajo y entra la plata, abierto por sector y por
 // cliente.
@@ -13,7 +13,13 @@ import type { PlazoAgrupado, PlazoDeCobro as Datos } from '../lib/plazoDeCobro'
 // Se ordena de peor a mejor a propósito: arriba el que más tarda, que es sobre el que hay algo
 // que hacer.
 
-function Dias({ dias }: { dias: number | null }) {
+const COLOR_CUMPLIMIENTO: Record<CumplimientoObjetivo, string> = {
+  cumple: 'var(--status-good-text)',
+  cerca: 'var(--status-warning)',
+  'no-cumple': 'var(--status-critical)',
+}
+
+function Dias({ dias, cumplimiento }: { dias: number | null; cumplimiento?: CumplimientoObjetivo }) {
   if (dias === null) {
     return (
       <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -21,9 +27,16 @@ function Dias({ dias }: { dias: number | null }) {
       </span>
     )
   }
-  // Los cortes son los de la práctica: hasta 30 días es contado o cuenta corriente normal; más de
-  // 60 ya es financiar al cliente sin haberlo decidido.
-  const color = dias <= 30 ? 'var(--status-good-text)' : dias <= 60 ? 'var(--status-warning)' : 'var(--status-critical)'
+  // Con meta fijada, el color sale de la meta: es la vara que puso la empresa. Sin meta, los
+  // cortes de la práctica — hasta 30 días es cuenta corriente normal; más de 60 ya es financiar
+  // al cliente sin haberlo decidido.
+  const color = cumplimiento
+    ? COLOR_CUMPLIMIENTO[cumplimiento]
+    : dias <= 30
+      ? 'var(--status-good-text)'
+      : dias <= 60
+        ? 'var(--status-warning)'
+        : 'var(--status-critical)'
   return (
     <span className="tabular font-semibold" style={{ color }}>
       {dias} días
@@ -31,7 +44,16 @@ function Dias({ dias }: { dias: number | null }) {
   )
 }
 
-function Tabla({ grupos, encabezado }: { grupos: PlazoAgrupado[]; encabezado: string }) {
+function Tabla({
+  grupos,
+  encabezado,
+  onCambiarObjetivo,
+}: {
+  grupos: PlazoAgrupado[]
+  encabezado: string
+  /** Solo para la vista por sector: la meta se fija por sector, no por cliente. */
+  onCambiarObjetivo?: (sectorId: string, dias: number | undefined) => void
+}) {
   if (grupos.length === 0) {
     return (
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -46,6 +68,7 @@ function Tabla({ grupos, encabezado }: { grupos: PlazoAgrupado[]; encabezado: st
           <tr style={{ color: 'var(--text-muted)' }}>
             <th className="py-1 text-left text-xs font-semibold">{encabezado}</th>
             <th className="py-1 text-right text-xs font-semibold">Tarda en cobrar</th>
+            {onCambiarObjetivo && <th className="py-1 text-right text-xs font-semibold">Meta</th>}
             <th className="py-1 text-right text-xs font-semibold">Cobrados</th>
             <th className="py-1 text-right text-xs font-semibold">Sin cobrar</th>
             <th className="py-1 text-right text-xs font-semibold">El más viejo</th>
@@ -58,8 +81,28 @@ function Tabla({ grupos, encabezado }: { grupos: PlazoAgrupado[]; encabezado: st
                 {g.etiqueta}
               </td>
               <td className="py-1.5 text-right">
-                <Dias dias={g.diasPromedio} />
+                <Dias dias={g.diasPromedio} cumplimiento={g.cumplimiento} />
               </td>
+              {onCambiarObjetivo && (
+                <td className="py-1.5 text-right">
+                  {/* "Sin sector" no es un sector: no tiene sentido ponerle una meta a lo que
+                      todavía nadie clasificó. */}
+                  {g.clave ? (
+                    <input
+                      type="number"
+                      min={1}
+                      value={g.objetivo ?? ''}
+                      onChange={(e) => onCambiarObjetivo(g.clave, e.target.value ? Number(e.target.value) : undefined)}
+                      placeholder="—"
+                      aria-label={`Meta de días de cobro para ${g.etiqueta}`}
+                      className="tabular w-16 rounded-lg border px-2 py-0.5 text-right text-xs"
+                      style={{ borderColor: 'var(--border)', background: 'var(--surface-1)', color: 'var(--text-primary)' }}
+                    />
+                  ) : (
+                    <span style={{ color: 'var(--text-muted)' }}>—</span>
+                  )}
+                </td>
+              )}
               <td className="tabular py-1.5 text-right text-xs" style={{ color: 'var(--text-secondary)' }}>
                 {g.cantidadCobrados > 0 ? `${g.cantidadCobrados} · ${formatoMoneda(g.montoCobrado)}` : '—'}
               </td>
@@ -77,7 +120,15 @@ function Tabla({ grupos, encabezado }: { grupos: PlazoAgrupado[]; encabezado: st
   )
 }
 
-export function PlazoDeCobro({ datos, haySectores }: { datos: Datos; haySectores: boolean }) {
+export function PlazoDeCobro({
+  datos,
+  haySectores,
+  onCambiarObjetivo,
+}: {
+  datos: Datos
+  haySectores: boolean
+  onCambiarObjetivo?: (sectorId: string, dias: number | undefined) => void
+}) {
   const [vista, setVista] = useState<'sector' | 'cliente'>(haySectores ? 'sector' : 'cliente')
   if (!datos.general) return null
 
@@ -117,7 +168,17 @@ export function PlazoDeCobro({ datos, haySectores }: { datos: Datos; haySectores
         <Dias dias={datos.general.diasPromedio} />.
       </p>
 
-      <Tabla grupos={grupos} encabezado={vista === 'sector' ? 'Sector' : 'Cliente'} />
+      <Tabla
+        grupos={grupos}
+        encabezado={vista === 'sector' ? 'Sector' : 'Cliente'}
+        onCambiarObjetivo={vista === 'sector' ? onCambiarObjetivo : undefined}
+      />
+      {vista === 'sector' && onCambiarObjetivo && (
+        <p className="mt-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+          Poné la meta de días de cada sector y el color pasa a medirse contra ella. Hasta un 20% por
+          encima se muestra en amarillo: pasarse dos días de treinta no es lo mismo que pasarse quince.
+        </p>
+      )}
 
       {datos.sinFechaDeCobro > 0 && (
         <p className="mt-3 text-xs" style={{ color: 'var(--status-warning)' }}>

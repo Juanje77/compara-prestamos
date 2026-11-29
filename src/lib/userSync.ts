@@ -49,6 +49,9 @@ export interface NegocioDataUsuario {
   /** Qué dólar usa el sistema para convertir a pesos lo que esté en dólares, y el tipo de cambio
    * fijado a mano si lo hay — ver cotizaciones.ts. Sin valor: MEP y el del día. */
   cotizacionConfig?: { casa: CasaDolar; manual?: { compra: number; venta: number } | null }
+  /** La meta de días de cobro de cada sector, por id — ver plazoDeCobro.ts. Un sector sin meta
+   * simplemente no se evalúa. */
+  objetivosDePlazo?: Record<string, number>
   /** Ver NegocioData.actualizadoEn en negocioData.ts — mismo propósito, del lado de la nube. */
   actualizadoEn?: number
 }
