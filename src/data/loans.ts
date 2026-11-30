@@ -1,5 +1,5 @@
 // Datos de referencia de líneas de préstamos de bancos argentinos.
-// Actualizado: septiembre 2026. Fuentes citadas en `fuente`: se prioriza el sitio
+// Actualizado: 30 de noviembre de 2026. Fuentes citadas en `fuente`: se prioriza el sitio
 // oficial de cada banco cuando publica sus tasas vigentes; si no se encontró un
 // dato oficial claro, se cita prensa especializada o se deja como estimación
 // orientativa (marcado `verificado: false`).
@@ -136,7 +136,7 @@ export const PRESTAMOS_PERSONALES: LoanOffer[] = [
     id: 'bbva-personal',
     banco: 'BBVA',
     tipo: 'personal',
-    tna: 99,
+    tna: 109,
     cft: 193,
     montoMin: 100000,
     montoMax: 40000000,
@@ -145,13 +145,13 @@ export const PRESTAMOS_PERSONALES: LoanOffer[] = [
     requisitos: 'Otorgamiento 100% digital, sin costo de otorgamiento. Monotributistas: requieren 1 año de antigüedad en la actividad y presentar documentación de su categoría.',
     sitioWeb: 'https://www.bbva.com.ar/personas/productos/prestamos/personales.html',
     verificado: true,
-    fuente: 'Sitio oficial BBVA, oferta vigente 1-30 sep 2026 (ejemplo $100.000 a 72 meses); CFT estimado',
+    fuente: 'iProfesional / LM Neuquén, nov 2026 (TNA 109%, TEA hasta 183,86% según perfil, vigente hasta 30/11/2026); CFT sin dato publicado, se mantiene estimación previa',
   },
   {
     id: 'provincia-personal',
     banco: 'Banco Provincia',
     tipo: 'personal',
-    tna: 65,
+    tna: 60.7,
     cft: 115,
     montoMin: 100000,
     montoMax: 25000000,
@@ -159,8 +159,8 @@ export const PRESTAMOS_PERSONALES: LoanOffer[] = [
     plazoMaxMeses: 48,
     requisitos: 'Mejores condiciones para cuentahabientes de Cuenta DNI / caja de ahorro.',
     sitioWeb: 'https://www.bancoprovincia.com.ar',
-    verificado: false,
-    nota: 'Estimado dentro del rango de mercado 53%-130% TNA informado para jul 2026.',
+    verificado: true,
+    fuente: 'iProfesional / Rosario Finanzas, nov 2026 (TNA 60,70% desde 17/11/2026, ejemplo $2.000.000 a 36 meses, clientes que cobran haberes en el banco); CFT sin dato publicado, se mantiene estimación previa',
   },
   {
     id: 'provincia-monotributista',
@@ -401,7 +401,7 @@ export const PRESTAMOS_HIPOTECARIOS: LoanOffer[] = [
     id: 'ciudad-hipotecario',
     banco: 'Banco Ciudad',
     tipo: 'hipotecario',
-    tna: 7.5,
+    tna: 6.5,
     cft: 11,
     montoMin: 5000000,
     montoMax: 150000000,
@@ -410,7 +410,7 @@ export const PRESTAMOS_HIPOTECARIOS: LoanOffer[] = [
     requisitos: 'Línea subsidiada (mar 2026) para primera vivienda en CABA y zonas seleccionadas.',
     sitioWeb: 'https://www.bancociudad.com.ar',
     verificado: true,
-    fuente: 'Roomix, mar 2026',
+    fuente: 'La Nación, 13/11/2026 (TNA 6,5% + UVA primera vivienda, tras licitación del FGS); CFT estimado',
     nota: 'Crédito UVA: la cuota se ajusta mensualmente por inflación (UVA).',
   },
   {
