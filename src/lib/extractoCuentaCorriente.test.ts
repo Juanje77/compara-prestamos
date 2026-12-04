@@ -5,13 +5,15 @@ import type { CuentaCorrienteContraparte, Pago } from './cfo'
 function cuenta(p: Partial<CuentaCorrienteContraparte> = {}): CuentaCorrienteContraparte {
   return {
     contraparte: 'Metalúrgica Sur',
-    totalFacturado: 0, totalPagado: 0, saldo: 0,
-    facturas: [], remitos: [],
+    totalFacturado: 0, totalPagado: 0, totalAcreditado: 0, saldo: 0,
+    facturas: [], notas: [], canceladasPorNota: [], creditoSinAplicar: 0, remitos: [],
     ...p,
   }
 }
+const nc = (p: { id: string; monto: number; fecha: string; numero?: string }) =>
+  ({ ...p, tipo: 'emitida', tipoComprobante: 'nota_credito', contraparte: 'Metalúrgica Sur', montoAplicado: p.monto, montoSinAplicar: 0 }) as never
 const fac = (p: { id: string; monto: number; fecha: string; numero?: string }) =>
-  ({ ...p, tipo: 'emitida', tipoComprobante: 'factura', contraparte: 'Metalúrgica Sur', montoPagado: 0, saldo: p.monto }) as never
+  ({ ...p, tipo: 'emitida', tipoComprobante: 'factura', contraparte: 'Metalúrgica Sur', montoPagado: 0, montoAcreditado: 0, saldo: p.monto }) as never
 
 describe('armarExtracto', () => {
   it('lleva el saldo renglón por renglón', () => {
@@ -85,5 +87,20 @@ describe('diasDeAtraso', () => {
   it('cuenta los días desde la fecha', () => {
     expect(diasDeAtraso('2026-10-01', '2026-10-31')).toBe(30)
     expect(diasDeAtraso('2026-11-30', '2026-10-31')).toBe(-30)
+  })
+})
+
+describe('armarExtracto con notas de crédito', () => {
+  it('pone la nota en el haber y cierra en el saldo que muestra la pantalla', () => {
+    const c = cuenta({
+      canceladasPorNota: [fac({ id: 'a', monto: 100_000, fecha: '2026-11-01', numero: '0001-00000010' })],
+      notas: [nc({ id: 'n', monto: 100_000, fecha: '2026-11-05', numero: '0003-00000001' })],
+    })
+    const e = armarExtracto(c, [])
+    expect(e.filas.map((f) => [f.detalle, f.debe, f.haber, f.saldo])).toEqual([
+      ['Factura 0001-00000010', 100_000, 0, 100_000],
+      ['Nota de crédito 0003-00000001', 0, 100_000, 0],
+    ])
+    expect(e.saldo).toBe(0)
   })
 })

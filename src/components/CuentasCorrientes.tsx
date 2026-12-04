@@ -83,7 +83,14 @@ function TarjetaContraparte({
         {grupo.facturas.length === 1 ? '' : 's'}
         {grupo.remitos.length > 0 &&
           ` · ${grupo.remitos.length} remito/presupuesto${grupo.remitos.length === 1 ? '' : 's'} sin facturar`}
+        {grupo.totalAcreditado > 0 && ` · ${formatoMoneda(grupo.totalAcreditado)} en notas de crédito`}
       </p>
+      {grupo.creditoSinAplicar > 0 && (
+        <p className="mt-1 text-xs font-medium" style={{ color: 'var(--status-good-text)' }}>
+          {formatoMoneda(grupo.creditoSinAplicar)} de notas de crédito sin factura contra la que imputarse: queda a
+          favor {tipo === 'emitida' ? 'del cliente' : 'tuyo'}.
+        </p>
+      )}
 
       <form onSubmit={handleSubmit} className="mt-3 flex flex-wrap gap-2">
         <InputMoneda
@@ -144,7 +151,8 @@ function TarjetaContraparte({
       >
         {expandido ? '▾' : '▸'} Ver detalle ({grupo.facturas.length} factura{grupo.facturas.length === 1 ? '' : 's'}
         {pagosDeEstaCuenta.length > 0 ? `, ${pagosDeEstaCuenta.length} pago(s)` : ''}
-        {grupo.remitos.length > 0 ? `, ${grupo.remitos.length} remito/presupuesto(s)` : ''})
+        {grupo.remitos.length > 0 ? `, ${grupo.remitos.length} remito/presupuesto(s)` : ''}
+        {grupo.notas.length > 0 ? `, ${grupo.notas.length} nota(s) de crédito` : ''})
       </button>
 
       {expandido && (
@@ -172,12 +180,51 @@ function TarjetaContraparte({
                     {formatoMoneda(f.montoPagado)} pagado
                   </span>
                 )}
+                {f.montoAcreditado > 0 && (
+                  <span className="tabular shrink-0" style={{ color: 'var(--status-good-text)' }}>
+                    {formatoMoneda(f.montoAcreditado)} en nota de crédito
+                  </span>
+                )}
                 <span className="tabular shrink-0 font-semibold" style={{ color: 'var(--text-primary)' }}>
                   {formatoMoneda(f.saldo)} saldo
                 </span>
               </li>
             ))}
           </ul>
+          {grupo.notas.length > 0 && (
+            <ul className="space-y-1 text-xs">
+              {grupo.notas.map((n) => (
+                <li
+                  key={n.id}
+                  className="flex flex-wrap items-center gap-2 rounded border px-2 py-1"
+                  style={{ borderColor: 'var(--gridline)' }}
+                >
+                  <span
+                    className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                    style={{ background: 'var(--gridline)', color: 'var(--text-secondary)' }}
+                  >
+                    Nota de crédito
+                  </span>
+                  <span className="tabular shrink-0" style={{ color: 'var(--text-muted)' }}>
+                    {new Date(`${n.fecha}T00:00:00`).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })}
+                  </span>
+                  {n.numero && (
+                    <span className="shrink-0" style={{ color: 'var(--text-muted)' }}>
+                      {n.numero}
+                    </span>
+                  )}
+                  <span className="tabular flex-1" style={{ color: 'var(--status-good-text)' }}>
+                    −{formatoMoneda(n.monto)}
+                  </span>
+                  {n.montoSinAplicar > 0 && (
+                    <span className="tabular shrink-0" style={{ color: 'var(--text-muted)' }}>
+                      {formatoMoneda(n.montoSinAplicar)} sin imputar
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
           {grupo.remitos.length > 0 && (
             <ul className="space-y-1 text-xs">
               {grupo.remitos.map((r) => (

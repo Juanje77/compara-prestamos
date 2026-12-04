@@ -12,7 +12,7 @@ export interface FilaExtracto {
   detalle: string
   /** Lo que aumenta la deuda del cliente: una factura. */
   debe: number
-  /** Lo que la baja: un pago o un anticipo. */
+  /** Lo que la baja: un pago, un anticipo o una nota de crédito. */
   haber: number
   /** Cómo queda la cuenta después de este renglón. */
   saldo: number
@@ -40,9 +40,10 @@ function conMedio(base: string, medioPago?: string): string {
 /**
  * Arma el extracto de una contraparte a partir de lo que ya agrupó agruparCuentaCorriente.
  *
- * Solo entran las facturas y remitos que todavía tienen saldo: son los mismos que muestra la
- * pantalla, y así el total del extracto coincide con el saldo que la persona está viendo. Un
- * extracto que cierra en otro número que la pantalla no sirve para discutir nada.
+ * Entran las facturas y remitos que todavía tienen saldo —los mismos que muestra la pantalla—,
+ * las notas de crédito en el haber, y también las facturas que una nota dejó en cero: sin el
+ * renglón de la factura que la nota anuló, el extracto cerraría por debajo del saldo de la
+ * pantalla. Un extracto que cierra en otro número que la pantalla no sirve para discutir nada.
  *
  * En la misma fecha, primero lo que se facturó y después lo que se cobró: un pago del mismo día
  * de la factura se lee como que la saldó, no como un pago a cuenta anterior a ella.
@@ -50,7 +51,7 @@ function conMedio(base: string, medioPago?: string): string {
 export function armarExtracto(cuenta: CuentaCorrienteContraparte, pagos: Pago[], anticipos: Anticipo[] = []): Extracto {
   const filas: Omit<FilaExtracto, 'saldo'>[] = []
 
-  for (const f of cuenta.facturas) {
+  for (const f of [...cuenta.facturas, ...cuenta.canceladasPorNota]) {
     filas.push({
       fecha: f.fecha,
       detalle: `Factura${f.numero ? ` ${f.numero}` : ''}`,
@@ -65,6 +66,15 @@ export function armarExtracto(cuenta: CuentaCorrienteContraparte, pagos: Pago[],
         haber: p.monto,
       })
     }
+  }
+
+  for (const n of cuenta.notas) {
+    filas.push({
+      fecha: n.fecha,
+      detalle: `Nota de crédito${n.numero ? ` ${n.numero}` : ''}`,
+      debe: 0,
+      haber: n.monto,
+    })
   }
 
   for (const r of cuenta.remitos) {

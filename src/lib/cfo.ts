@@ -1868,7 +1868,16 @@ export function resumenCuentasPendientes(
 
 export interface FacturaConSaldo extends Factura {
   montoPagado: number
+  /** Lo que le descontaron las notas de crédito de la cuenta — ver agruparCuentaCorriente. */
+  montoAcreditado: number
   saldo: number
+}
+
+/** Una nota de crédito viva de la cuenta, con cuánto de ella se pudo descontar de las facturas
+ * pendientes y cuánto quedó como crédito a favor de la contraparte. */
+export interface NotaEnCuenta extends Factura {
+  montoAplicado: number
+  montoSinAplicar: number
 }
 
 export interface CuentaCorrienteContraparte {
@@ -1876,8 +1885,19 @@ export interface CuentaCorrienteContraparte {
   totalFacturado: number
   totalPagado: number
   saldo: number
+  /** Lo que las notas de crédito de la cuenta descontaron del total facturado. */
+  totalAcreditado: number
   /** Solo las facturas todavía con saldo, ordenadas de la más vieja a la más nueva (para FIFO). */
   facturas: FacturaConSaldo[]
+  /** Las notas de crédito vivas de la cuenta, de la más vieja a la más nueva. */
+  notas: NotaEnCuenta[]
+  /** Las facturas que quedaron en cero por una nota de crédito. No se muestran en pantalla ni se
+   * les imputa un pago (no se deben), pero el extracto las necesita: sin el renglón de la factura
+   * que la nota anuló, el extracto no cerraría en el mismo saldo que la pantalla. */
+  canceladasPorNota: FacturaConSaldo[]
+  /** Crédito de notas que no encontró factura contra la que imputarse: queda a favor de la
+   * contraparte y resta del saldo de la cuenta. */
+  creditoSinAplicar: number
   /** Remitos/presupuestos todavía sin facturar de esta misma cuenta, con lo ya anticipado — ver
    * RemitosPresupuestos. Se muestran acá para ver la exposición total con el cliente/proveedor,
    * pero "Registrar pago" (FIFO) solo se aplica a las facturas: los anticipos de un remito se
@@ -1887,9 +1907,19 @@ export interface CuentaCorrienteContraparte {
 
 /** Agrupa por cliente (emitidas) o proveedor (recibidas) tanto las facturas no cumplidas con
  * saldo como los remitos/presupuestos todavía sin facturar, para armar la cuenta corriente
- * completa de cada uno. Las notas de crédito/débito no entran (no se pagan de a partes) y las
- * facturas ya saldadas del todo por pagos parciales tampoco, aunque no se hayan tildado
- * "cumplida" a mano todavía. */
+ * completa de cada uno. Las facturas ya saldadas del todo por pagos parciales no entran, aunque
+ * no se hayan tildado "cumplida" a mano todavía.
+ *
+ * Las notas de crédito no se cobran de a partes, pero sí bajan lo que la contraparte debe, así
+ * que se descuentan del saldo: primero de la factura que la nota dice corregir
+ * (comprobanteAsociadoId, que es lo que pone la importación de ARCA), y lo que sobre —o la nota
+ * que no diga a qué factura va— contra las facturas más viejas, el mismo orden con el que se
+ * imputa un pago. Una factura y su nota de crédito por el mismo importe dejan la cuenta en cero
+ * y desaparecen del listado. El crédito que no encuentra factura queda a favor de la contraparte
+ * en `creditoSinAplicar` y resta del saldo.
+ *
+ * Las notas de débito (recargos, intereses) no se tocan acá: suman deuda, pero no son algo que se
+ * cobre de a partes contra un saldo, y hoy la app no las vincula a una factura. */
 export function agruparCuentaCorriente(
   facturas: Factura[],
   pagos: Pago[],
@@ -1898,11 +1928,14 @@ export function agruparCuentaCorriente(
   tipo: TipoFactura,
 ): CuentaCorrienteContraparte[] {
   const facturasPorContraparte = new Map<string, Factura[]>()
+  const notasPorContraparte = new Map<string, Factura[]>()
   for (const f of facturas) {
-    if (f.tipo !== tipo || f.tipoComprobante !== 'factura' || f.cumplido) continue
-    const lista = facturasPorContraparte.get(f.contraparte) ?? []
+    if (f.tipo !== tipo || f.cumplido) continue
+    const mapa = f.tipoComprobante === 'nota_credito' ? notasPorContraparte : facturasPorContraparte
+    if (f.tipoComprobante === 'nota_debito') continue
+    const lista = mapa.get(f.contraparte) ?? []
     lista.push(f)
-    facturasPorContraparte.set(f.contraparte, lista)
+    mapa.set(f.contraparte, lista)
   }
   const remitosPorContraparte = new Map<string, RemitoPresupuesto[]>()
   for (const r of remitos) {
@@ -1912,16 +1945,45 @@ export function agruparCuentaCorriente(
     remitosPorContraparte.set(r.contraparte, lista)
   }
 
-  const contrapartes = new Set([...facturasPorContraparte.keys(), ...remitosPorContraparte.keys()])
+  const contrapartes = new Set([
+    ...facturasPorContraparte.keys(),
+    ...notasPorContraparte.keys(),
+    ...remitosPorContraparte.keys(),
+  ])
   const resultado: CuentaCorrienteContraparte[] = []
   for (const contraparte of contrapartes) {
-    const facturasConSaldo: FacturaConSaldo[] = (facturasPorContraparte.get(contraparte) ?? [])
+    const todasLasFacturas: FacturaConSaldo[] = (facturasPorContraparte.get(contraparte) ?? [])
       .map((f) => {
         const montoPagado = calcularMontoPagado(f.id, pagos)
-        return { ...f, montoPagado, saldo: Math.max(0, f.monto - montoPagado) }
+        return { ...f, montoPagado, montoAcreditado: 0, saldo: Math.max(0, f.monto - montoPagado) }
       })
-      .filter((f) => f.saldo > 0)
       .sort((a, b) => a.fecha.localeCompare(b.fecha))
+
+    // Las notas descuentan del saldo: primero contra la factura que dicen corregir, y lo que
+    // sobre contra las más viejas (el mismo orden con el que se imputa un pago).
+    const porId = new Map(todasLasFacturas.map((f) => [f.id, f]))
+    const aplicar = (f: FacturaConSaldo, monto: number): number => {
+      const usado = Math.min(monto, f.saldo)
+      f.saldo -= usado
+      f.montoAcreditado += usado
+      return usado
+    }
+    const notasEnCuenta: NotaEnCuenta[] = (notasPorContraparte.get(contraparte) ?? [])
+      .sort((a, b) => a.fecha.localeCompare(b.fecha))
+      .map((n) => {
+        let restante = n.monto
+        const original = n.comprobanteAsociadoId ? porId.get(n.comprobanteAsociadoId) : undefined
+        if (original) restante -= aplicar(original, restante)
+        for (const f of todasLasFacturas) {
+          if (restante <= 0) break
+          restante -= aplicar(f, restante)
+        }
+        return { ...n, montoAplicado: n.monto - restante, montoSinAplicar: restante }
+      })
+    const creditoSinAplicar = notasEnCuenta.reduce((s, n) => s + n.montoSinAplicar, 0)
+
+    const facturasConSaldo = todasLasFacturas.filter((f) => f.saldo > 0)
+    const canceladasPorNota = todasLasFacturas.filter((f) => f.saldo === 0 && f.montoAcreditado > 0)
     const remitosConSaldo: RemitoConSaldo[] = (remitosPorContraparte.get(contraparte) ?? [])
       .map((r) => {
         const montoAnticipado = calcularMontoAnticipado(r.id, anticipos)
@@ -1929,14 +1991,21 @@ export function agruparCuentaCorriente(
       })
       .filter((r) => r.saldo > 0)
       .sort((a, b) => a.fecha.localeCompare(b.fecha))
-    if (facturasConSaldo.length === 0 && remitosConSaldo.length === 0) continue
+    if (facturasConSaldo.length === 0 && remitosConSaldo.length === 0 && creditoSinAplicar === 0) continue
     resultado.push({
       contraparte,
       totalFacturado: facturasConSaldo.reduce((s, f) => s + f.monto, 0) + remitosConSaldo.reduce((s, r) => s + r.monto, 0),
       totalPagado:
         facturasConSaldo.reduce((s, f) => s + f.montoPagado, 0) + remitosConSaldo.reduce((s, r) => s + r.montoAnticipado, 0),
-      saldo: facturasConSaldo.reduce((s, f) => s + f.saldo, 0) + remitosConSaldo.reduce((s, r) => s + r.saldo, 0),
+      totalAcreditado: notasEnCuenta.reduce((s, n) => s + n.monto, 0),
+      saldo:
+        facturasConSaldo.reduce((s, f) => s + f.saldo, 0) +
+        remitosConSaldo.reduce((s, r) => s + r.saldo, 0) -
+        creditoSinAplicar,
       facturas: facturasConSaldo,
+      notas: notasEnCuenta,
+      canceladasPorNota,
+      creditoSinAplicar,
       remitos: remitosConSaldo,
     })
   }

@@ -30,6 +30,7 @@ import {
   gastosAguinaldoProyectados,
   generarMovimientosDeFactura,
   generarMovimientosDeRemito,
+  agruparCuentaCorriente,
   imputarPagoAFIFO,
   listarMovimientosDiarios,
   listarProductosBajoMinimo,
@@ -44,6 +45,7 @@ import {
   type MovimientoBancario,
   type MovimientoDiario,
   type MovimientoTesoreria,
+  type Pago,
   type Producto,
   type RemitoPresupuesto,
   type Sector,
@@ -307,8 +309,8 @@ describe('calcularDesvioVentas', () => {
 
 describe('imputarPagoAFIFO', () => {
   const pendientes = [
-    { ...factura({ id: 'vieja', tipo: 'emitida', monto: 1000, fecha: '2026-01-01' }), montoPagado: 0, saldo: 1000 },
-    { ...factura({ id: 'nueva', tipo: 'emitida', monto: 1000, fecha: '2026-02-01' }), montoPagado: 0, saldo: 1000 },
+    { ...factura({ id: 'vieja', tipo: 'emitida', monto: 1000, fecha: '2026-01-01' }), montoPagado: 0, montoAcreditado: 0, saldo: 1000 },
+    { ...factura({ id: 'nueva', tipo: 'emitida', monto: 1000, fecha: '2026-02-01' }), montoPagado: 0, montoAcreditado: 0, saldo: 1000 },
   ]
 
   it('cancela primero la más vieja y deja la diferencia en la siguiente', () => {
@@ -878,5 +880,87 @@ describe('aguinaldo con sueldos variables', () => {
 
   it('sin mes se comporta como antes, sobre el sueldo fijo', () => {
     expect(calcularAguinaldo([jornalero]).totalBruto).toBe(200000)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Cuentas corrientes: las notas de crédito bajan el saldo de la cuenta
+// ---------------------------------------------------------------------------
+
+describe('agruparCuentaCorriente con notas de crédito', () => {
+  const fac = (p: Partial<Factura> & Pick<Factura, 'id' | 'monto' | 'fecha'>) =>
+    factura({ tipo: 'emitida', contraparte: 'Metalúrgica Sur', ...p })
+  const nota = (p: Partial<Factura> & Pick<Factura, 'id' | 'monto' | 'fecha'>) =>
+    fac({ tipoComprobante: 'nota_credito', ...p })
+  const agrupar = (facturas: Factura[], pagos: Pago[] = []) =>
+    agruparCuentaCorriente(facturas, pagos, [], [], 'emitida')
+
+  it('una factura con su nota de crédito por el mismo importe deja la cuenta en cero', () => {
+    const r = agrupar([
+      fac({ id: 'f1', monto: 100_000, fecha: '2026-11-01' }),
+      nota({ id: 'n1', monto: 100_000, fecha: '2026-11-05', comprobanteAsociadoId: 'f1' }),
+    ])
+    expect(r).toEqual([])
+  })
+
+  it('una nota parcial deja vivo solo lo que no anuló', () => {
+    const [c] = agrupar([
+      fac({ id: 'f1', monto: 100_000, fecha: '2026-11-01' }),
+      nota({ id: 'n1', monto: 30_000, fecha: '2026-11-05', comprobanteAsociadoId: 'f1' }),
+    ])
+    expect(c.saldo).toBe(70_000)
+    expect(c.facturas[0].montoAcreditado).toBe(30_000)
+    expect(c.totalAcreditado).toBe(30_000)
+  })
+
+  it('una nota sin factura asociada se imputa a la más vieja', () => {
+    const [c] = agrupar([
+      fac({ id: 'vieja', monto: 50_000, fecha: '2026-10-01' }),
+      fac({ id: 'nueva', monto: 50_000, fecha: '2026-11-01' }),
+      nota({ id: 'n1', monto: 50_000, fecha: '2026-11-10' }),
+    ])
+    expect(c.saldo).toBe(50_000)
+    expect(c.facturas.map((f) => f.id)).toEqual(['nueva'])
+  })
+
+  it('lo que sobra de una nota más grande que la factura queda como crédito a favor', () => {
+    const [c] = agrupar([
+      fac({ id: 'f1', monto: 40_000, fecha: '2026-11-01' }),
+      nota({ id: 'n1', monto: 100_000, fecha: '2026-11-05', comprobanteAsociadoId: 'f1' }),
+    ])
+    expect(c.creditoSinAplicar).toBe(60_000)
+    expect(c.saldo).toBe(-60_000)
+    expect(c.facturas).toEqual([])
+    expect(c.canceladasPorNota.map((f) => f.id)).toEqual(['f1'])
+  })
+
+  it('la nota se aplica sobre lo que queda después de los pagos, no sobre el monto original', () => {
+    const [c] = agrupar(
+      [
+        fac({ id: 'f1', monto: 100_000, fecha: '2026-11-01' }),
+        nota({ id: 'n1', monto: 50_000, fecha: '2026-11-20', comprobanteAsociadoId: 'f1' }),
+      ],
+      [{ id: 'p1', facturaId: 'f1', monto: 80_000, fecha: '2026-11-10' }],
+    )
+    // Pagó 80.000 de 100.000: la nota de 50.000 tapa los 20.000 que faltaban y los otros
+    // 30.000 quedan a favor del cliente.
+    expect(c.creditoSinAplicar).toBe(30_000)
+    expect(c.saldo).toBe(-30_000)
+  })
+
+  it('no mezcla la cuenta de proveedores con la de clientes', () => {
+    const r = agrupar([
+      fac({ id: 'f1', monto: 100_000, fecha: '2026-11-01' }),
+      nota({ id: 'n1', monto: 100_000, fecha: '2026-11-05', tipo: 'recibida' }),
+    ])
+    expect(r[0].saldo).toBe(100_000)
+  })
+
+  it('las notas de débito no se imputan contra el saldo', () => {
+    const [c] = agrupar([
+      fac({ id: 'f1', monto: 100_000, fecha: '2026-11-01' }),
+      fac({ id: 'nd', monto: 5_000, fecha: '2026-11-05', tipoComprobante: 'nota_debito' }),
+    ])
+    expect(c.saldo).toBe(100_000)
   })
 })

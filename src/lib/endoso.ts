@@ -116,7 +116,7 @@ export function aplicarEndoso({
 
   const elegidas = seleccionadas
     .filter((f) => monedaDe(f) === monedaDestino)
-    .map((f) => ({ ...f, montoPagado: 0, saldo: calcularSaldoFactura(f, pagosBase) }))
+    .map((f) => ({ ...f, montoPagado: 0, montoAcreditado: 0, saldo: calcularSaldoFactura(f, pagosBase) }))
     .filter((f) => f.saldo > 0)
 
   const { pagos: nuevos, facturaIdsCubiertas } = imputarPagoAFIFO(
