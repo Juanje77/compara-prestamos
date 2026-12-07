@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet } from 'react-router-dom'
 import { FincorpLogo } from './FincorpLogo'
 import { BrandHeader } from './BrandHeader'
 import { WhatsAppFloatingButton } from './WhatsAppContact'
@@ -83,6 +83,15 @@ export function Layout() {
         <div className="flex justify-center">
           <BrandHeader />
         </div>
+        <p className="mt-6 text-center">
+          <Link to="/terminos" className="underline">
+            Términos y Condiciones
+          </Link>
+          <span aria-hidden="true"> · </span>
+          <Link to="/privacidad" className="underline">
+            Política de Privacidad
+          </Link>
+        </p>
       </footer>
 
       <WhatsAppFloatingButton />
