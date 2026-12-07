@@ -1,5 +1,5 @@
 // Datos de referencia de líneas de préstamos de bancos argentinos.
-// Actualizado: septiembre 2026. Fuentes citadas en `fuente`: se prioriza el sitio
+// Actualizado: 7 de diciembre de 2026. Fuentes citadas en `fuente`: se prioriza el sitio
 // oficial de cada banco cuando publica sus tasas vigentes; si no se encontró un
 // dato oficial claro, se cita prensa especializada o se deja como estimación
 // orientativa (marcado `verificado: false`).
@@ -42,8 +42,8 @@ export const PRESTAMOS_PERSONALES: LoanOffer[] = [
     id: 'nacion-personal',
     banco: 'Banco Nación',
     tipo: 'personal',
-    tna: 53,
-    cft: 95,
+    tna: 54,
+    cft: 88.94,
     montoMin: 100000,
     montoMax: 100000000,
     plazoMinMeses: 6,
@@ -51,7 +51,7 @@ export const PRESTAMOS_PERSONALES: LoanOffer[] = [
     requisitos: 'Requiere acreditación de haberes en el banco para la mejor tasa. Solo empleados en relación de dependencia con cuenta sueldo en el BNA (con recibo de sueldo); monotributistas/autónomos ven la línea específica de abajo.',
     sitioWeb: 'https://www.bna.com.ar',
     verificado: true,
-    fuente: 'Infobae / Segundo Enfoque, may-jul 2026',
+    fuente: 'Sitio oficial BNA (Nación Sueldos - Convenios Generales: TNA 54%, TEA 69,59%, CFT 88,94%, ejemplo $2.000.000 a 72 meses) + Elonce/TN, dic 2026',
     segmentos: ['empleado'],
   },
   {
@@ -151,16 +151,16 @@ export const PRESTAMOS_PERSONALES: LoanOffer[] = [
     id: 'provincia-personal',
     banco: 'Banco Provincia',
     tipo: 'personal',
-    tna: 65,
-    cft: 115,
+    tna: 60.7,
+    cft: 80.79,
     montoMin: 100000,
     montoMax: 25000000,
     plazoMinMeses: 6,
     plazoMaxMeses: 48,
-    requisitos: 'Mejores condiciones para cuentahabientes de Cuenta DNI / caja de ahorro.',
+    requisitos: 'Tasa para quienes cobran sueldo o jubilación en Banco Provincia. Quienes no cobran en el banco (o monotributistas/autónomos) pagan una TNA más alta (74,20%).',
     sitioWeb: 'https://www.bancoprovincia.com.ar',
-    verificado: false,
-    nota: 'Estimado dentro del rango de mercado 53%-130% TNA informado para jul 2026.',
+    verificado: true,
+    fuente: 'iProfesional / Infozona, nov 2026 (baja de tasas desde el 17/11/2026, TNA 60,70% según sitio oficial Banco Provincia; CFTEA 80,79%)',
   },
   {
     id: 'provincia-monotributista',
@@ -545,8 +545,8 @@ export const PRESTAMOS_JUBILADOS: LoanOffer[] = [
     id: 'nacion-jubilados',
     banco: 'Banco Nación (Jubilados)',
     tipo: 'jubilados',
-    tna: 56,
-    cft: 92,
+    tna: 49,
+    cft: 78.38,
     montoMin: 100000,
     montoMax: 50000000,
     plazoMinMeses: 6,
@@ -554,7 +554,7 @@ export const PRESTAMOS_JUBILADOS: LoanOffer[] = [
     requisitos: 'Para jubilados y pensionados de ANSES que cobran por Banco Nación. Descuento directo del haber.',
     sitioWeb: 'https://www.bna.com.ar',
     verificado: true,
-    fuente: 'LMNeuquén / Plan Gobierno, jun 2026',
+    fuente: 'LMNeuquén, nov 2026 + Infobae, sep 2026 (TNA 49%, TEA 61,70%, CFTEA 78,38% según ejemplo oficial BNA)',
   },
   {
     id: 'provincia-jubilados',
