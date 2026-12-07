@@ -16,7 +16,7 @@ activar.
 
 `firestore.rules` **no** exige todavía el segundo factor. No es un olvido: la marca `mfaHasta` la
 pone el servidor en el token al verificar el código por mail, y mientras `RESEND_API_KEY`,
-`RESEND_FROM` y `MFA_PEPPER` no estén cargadas en Vercel ningún token la tiene. Publicar la regla
+`MAIL_FROM` (o las `SMTP_*`) y `MFA_PEPPER` no estén cargadas en Vercel ningún token la tiene. Publicar la regla
 antes de eso deniega absolutamente todo, incluido el acceso del dueño de la cuenta.
 
 Cuando el circuito esté configurado y probado en producción, el cambio es agregar la función y
