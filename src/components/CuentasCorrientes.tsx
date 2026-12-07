@@ -58,6 +58,9 @@ function TarjetaContraparte({
   const [expandido, setExpandido] = useState(false)
 
   const idsFacturas = new Set(grupo.facturas.map((f) => f.id))
+  // Con una nota de débito en el grupo, "3 facturas pendientes" sería mentira: son comprobantes.
+  const hayNotasDebito = grupo.facturas.some((f) => f.tipoComprobante === 'nota_debito')
+  const palabraComprobante = hayNotasDebito ? 'comprobante' : 'factura'
   const pagosDeEstaCuenta = pagos.filter((p) => idsFacturas.has(p.facturaId)).sort((a, b) => b.fecha.localeCompare(a.fecha))
 
   function handleSubmit(e: React.FormEvent) {
@@ -79,8 +82,8 @@ function TarjetaContraparte({
       </div>
       <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
         Facturado {formatoMoneda(grupo.totalFacturado)} · Pagado/anticipado {formatoMoneda(grupo.totalPagado)} ·{' '}
-        {grupo.facturas.length} factura{grupo.facturas.length === 1 ? '' : 's'} pendiente
-        {grupo.facturas.length === 1 ? '' : 's'}
+        {grupo.facturas.length} {palabraComprobante}
+        {grupo.facturas.length === 1 ? '' : 's'} pendiente{grupo.facturas.length === 1 ? '' : 's'}
         {grupo.remitos.length > 0 &&
           ` · ${grupo.remitos.length} remito/presupuesto${grupo.remitos.length === 1 ? '' : 's'} sin facturar`}
         {grupo.totalAcreditado > 0 && ` · ${formatoMoneda(grupo.totalAcreditado)} en notas de crédito`}
@@ -149,7 +152,8 @@ function TarjetaContraparte({
         className="mt-3 flex items-center gap-1.5 text-xs font-semibold"
         style={{ color: 'var(--text-secondary)' }}
       >
-        {expandido ? '▾' : '▸'} Ver detalle ({grupo.facturas.length} factura{grupo.facturas.length === 1 ? '' : 's'}
+        {expandido ? '▾' : '▸'} Ver detalle ({grupo.facturas.length} {palabraComprobante}
+        {grupo.facturas.length === 1 ? '' : 's'}
         {pagosDeEstaCuenta.length > 0 ? `, ${pagosDeEstaCuenta.length} pago(s)` : ''}
         {grupo.remitos.length > 0 ? `, ${grupo.remitos.length} remito/presupuesto(s)` : ''}
         {grupo.notas.length > 0 ? `, ${grupo.notas.length} nota(s) de crédito` : ''})
@@ -164,6 +168,14 @@ function TarjetaContraparte({
                 className="flex flex-wrap items-center gap-2 rounded border px-2 py-1"
                 style={{ borderColor: 'var(--gridline)' }}
               >
+                {f.tipoComprobante === 'nota_debito' && (
+                  <span
+                    className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                    style={{ background: 'var(--gridline)', color: 'var(--text-secondary)' }}
+                  >
+                    Nota de débito
+                  </span>
+                )}
                 <span className="tabular shrink-0" style={{ color: 'var(--text-muted)' }}>
                   {new Date(`${f.fecha}T00:00:00`).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })}
                 </span>

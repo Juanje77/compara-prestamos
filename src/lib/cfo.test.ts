@@ -956,11 +956,38 @@ describe('agruparCuentaCorriente con notas de crédito', () => {
     expect(r[0].saldo).toBe(100_000)
   })
 
-  it('las notas de débito no se imputan contra el saldo', () => {
+  it('la nota de débito suma al saldo y se cobra como una factura más', () => {
     const [c] = agrupar([
       fac({ id: 'f1', monto: 100_000, fecha: '2026-11-01' }),
       fac({ id: 'nd', monto: 5_000, fecha: '2026-11-05', tipoComprobante: 'nota_debito' }),
     ])
+    expect(c.saldo).toBe(105_000)
+    expect(c.facturas.map((f) => f.id)).toEqual(['f1', 'nd'])
+  })
+
+  it('a la nota de débito se le imputa un pago parcial como a cualquier comprobante', () => {
+    const [c] = agrupar(
+      [fac({ id: 'nd', monto: 5_000, fecha: '2026-11-05', tipoComprobante: 'nota_debito' })],
+      [{ id: 'p1', facturaId: 'nd', monto: 2_000, fecha: '2026-11-10' }],
+    )
+    expect(c.saldo).toBe(3_000)
+  })
+
+  it('una nota de crédito puede anular una nota de débito', () => {
+    const r = agrupar([
+      fac({ id: 'nd', monto: 5_000, fecha: '2026-11-05', tipoComprobante: 'nota_debito' }),
+      nota({ id: 'n1', monto: 5_000, fecha: '2026-11-20', comprobanteAsociadoId: 'nd' }),
+    ])
+    expect(r).toEqual([])
+  })
+
+  it('el FIFO toma el comprobante más viejo, sea factura o nota de débito', () => {
+    const [c] = agrupar([
+      fac({ id: 'nd', monto: 5_000, fecha: '2026-10-01', tipoComprobante: 'nota_debito' }),
+      fac({ id: 'f1', monto: 100_000, fecha: '2026-11-01' }),
+      nota({ id: 'n1', monto: 5_000, fecha: '2026-11-20' }),
+    ])
+    expect(c.facturas.map((f) => f.id)).toEqual(['f1'])
     expect(c.saldo).toBe(100_000)
   })
 })

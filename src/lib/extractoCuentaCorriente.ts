@@ -10,7 +10,7 @@ import type { Anticipo, CuentaCorrienteContraparte, Pago } from './cfo'
 export interface FilaExtracto {
   fecha: string
   detalle: string
-  /** Lo que aumenta la deuda del cliente: una factura. */
+  /** Lo que aumenta la deuda del cliente: una factura o una nota de débito. */
   debe: number
   /** Lo que la baja: un pago, un anticipo o una nota de crédito. */
   haber: number
@@ -52,16 +52,13 @@ export function armarExtracto(cuenta: CuentaCorrienteContraparte, pagos: Pago[],
   const filas: Omit<FilaExtracto, 'saldo'>[] = []
 
   for (const f of [...cuenta.facturas, ...cuenta.canceladasPorNota]) {
-    filas.push({
-      fecha: f.fecha,
-      detalle: `Factura${f.numero ? ` ${f.numero}` : ''}`,
-      debe: f.monto,
-      haber: 0,
-    })
+    const nombre = f.tipoComprobante === 'nota_debito' ? 'Nota de débito' : 'Factura'
+    const conNumero = `${nombre}${f.numero ? ` ${f.numero}` : ''}`
+    filas.push({ fecha: f.fecha, detalle: conNumero, debe: f.monto, haber: 0 })
     for (const p of pagos.filter((x) => x.facturaId === f.id).sort((a, b) => a.fecha.localeCompare(b.fecha))) {
       filas.push({
         fecha: p.fecha,
-        detalle: conMedio(`Pago de factura${f.numero ? ` ${f.numero}` : ''}`, p.medioPago),
+        detalle: conMedio(`Pago de ${conNumero.toLowerCase()}`, p.medioPago),
         debe: 0,
         haber: p.monto,
       })

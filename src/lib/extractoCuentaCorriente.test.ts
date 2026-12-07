@@ -104,3 +104,16 @@ describe('armarExtracto con notas de crédito', () => {
     expect(e.saldo).toBe(0)
   })
 })
+
+describe('armarExtracto con notas de débito', () => {
+  it('las pone en el debe con su nombre, no como "Factura"', () => {
+    const nd = {
+      id: 'nd', monto: 5_000, fecha: '2026-11-05', numero: '0002-00000003',
+      tipo: 'emitida', tipoComprobante: 'nota_debito', contraparte: 'Metalúrgica Sur',
+      montoPagado: 0, montoAcreditado: 0, saldo: 5_000,
+    } as never
+    const e = armarExtracto(cuenta({ facturas: [nd] }), [])
+    expect(e.filas[0].detalle).toBe('Nota de débito 0002-00000003')
+    expect(e.saldo).toBe(5_000)
+  })
+})

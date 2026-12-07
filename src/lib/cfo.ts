@@ -1918,8 +1918,9 @@ export interface CuentaCorrienteContraparte {
  * y desaparecen del listado. El crédito que no encuentra factura queda a favor de la contraparte
  * en `creditoSinAplicar` y resta del saldo.
  *
- * Las notas de débito (recargos, intereses) no se tocan acá: suman deuda, pero no son algo que se
- * cobre de a partes contra un saldo, y hoy la app no las vincula a una factura. */
+ * Las notas de débito (recargos, intereses) van al mismo lado que las facturas: son deuda viva,
+ * se les imputa un pago igual, entran en el FIFO por fecha y una nota de crédito las puede
+ * anular como a cualquier otro comprobante. */
 export function agruparCuentaCorriente(
   facturas: Factura[],
   pagos: Pago[],
@@ -1931,8 +1932,9 @@ export function agruparCuentaCorriente(
   const notasPorContraparte = new Map<string, Factura[]>()
   for (const f of facturas) {
     if (f.tipo !== tipo || f.cumplido) continue
+    // Una nota de débito (un recargo, un interés) es deuda que se cobra igual que una factura:
+    // va al mismo grupo, tiene saldo, se le imputan pagos y una nota de crédito la puede anular.
     const mapa = f.tipoComprobante === 'nota_credito' ? notasPorContraparte : facturasPorContraparte
-    if (f.tipoComprobante === 'nota_debito') continue
     const lista = mapa.get(f.contraparte) ?? []
     lista.push(f)
     mapa.set(f.contraparte, lista)
