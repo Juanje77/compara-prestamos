@@ -91,6 +91,12 @@ export function Layout() {
           <Link to="/privacidad" className="underline">
             Política de Privacidad
           </Link>
+          <span aria-hidden="true"> · </span>
+          {/* La Resolución 424/2020 pide que este enlace esté visible en el sitio, así que va en el
+              pie de todas las páginas públicas y no escondido adentro de los términos. */}
+          <Link to="/arrepentimiento" className="underline">
+            Botón de Arrepentimiento
+          </Link>
         </p>
       </footer>
 

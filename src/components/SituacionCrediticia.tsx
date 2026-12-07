@@ -59,7 +59,7 @@ export function SituacionCrediticia() {
     }
     setLoading(true)
     try {
-      const resp = await fetch(`/api/situacion-crediticia?cuit=${limpio}`)
+      const resp = await fetch(`/api/publico?accion=situacion-crediticia&cuit=${limpio}`)
       const data: RespuestaBcra = await resp.json()
       if (!resp.ok) {
         setError(data.error ?? 'No se pudo completar la consulta.')

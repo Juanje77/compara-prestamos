@@ -144,14 +144,22 @@ export function TerminosPage() {
 
       <Seccion titulo="6. Baja y arrepentimiento">
         <p>
-          Podés dar de baja la suscripción cuando quieras, escribiendo a {CORREO}. La baja detiene
+          Podés dar de baja la suscripción cuando quieras, desde el{' '}
+          <Link to="/arrepentimiento" className="underline">
+            Botón de Arrepentimiento
+          </Link>{' '}
+          o escribiendo a {CORREO}. La baja detiene
           las renovaciones siguientes; el período ya pagado se mantiene activo hasta su
           vencimiento.
         </p>
         <p>
           Si contrataste a distancia y sos consumidor final, tenés derecho a revocar la contratación
           dentro de los 10 días corridos desde la contratación, sin costo ni justificación (artículo
-          34 de la Ley 24.240). Para ejercerlo, escribinos a {CORREO} y te devolvemos lo abonado.
+          34 de la Ley 24.240). Para ejercerlo, usá el{' '}
+          <Link to="/arrepentimiento" className="underline">
+            Botón de Arrepentimiento
+          </Link>{' '}
+          o escribinos a {CORREO}, y te devolvemos lo abonado.
         </p>
       </Seccion>
 

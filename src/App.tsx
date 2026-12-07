@@ -19,6 +19,9 @@ const AccesoEmpresas = lazy(() => import('./pages/AccesoEmpresas').then((m) => (
 const AdminPlanPage = lazy(() => import('./pages/AdminPlanPage').then((m) => ({ default: m.AdminPlanPage })))
 const TerminosPage = lazy(() => import('./pages/LegalesPage').then((m) => ({ default: m.TerminosPage })))
 const PrivacidadPage = lazy(() => import('./pages/LegalesPage').then((m) => ({ default: m.PrivacidadPage })))
+const ArrepentimientoPage = lazy(() =>
+  import('./pages/ArrepentimientoPage').then((m) => ({ default: m.ArrepentimientoPage })),
+)
 
 /** Lo que se ve mientras baja el código de una ruta. Es el mismo "Cargando…" que ya usan las
  * pantallas de adentro al esperar datos, para que la espera se vea igual venga de donde venga. */
@@ -42,6 +45,7 @@ function App() {
               <Route path="admin-plan" element={<AdminPlanPage />} />
               <Route path="terminos" element={<TerminosPage />} />
               <Route path="privacidad" element={<PrivacidadPage />} />
+              <Route path="arrepentimiento" element={<ArrepentimientoPage />} />
             </Route>
             {/* La app va aparte: necesita el ancho completo para su barra lateral y no lleva la
                 barra del sitio ni el texto de venta. */}
