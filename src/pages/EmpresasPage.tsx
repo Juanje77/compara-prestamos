@@ -163,6 +163,9 @@ import {
   cargarBackupAutomatico,
   type BackupAutomaticoEntry,
 } from '../lib/userSync'
+import type { FalloBackup } from '../lib/falloBackup'
+import { avisoDeEspacio } from '../lib/tamanoDatos'
+import { useEsperaLarga } from '../lib/esperaLarga'
 import { numeroComprobanteFormateado } from '../lib/facturacionElectronica'
 import { useAuth } from '../lib/AuthContext'
 
@@ -266,6 +269,21 @@ function CargandoGrafico() {
       style={{ borderColor: 'var(--border)', background: 'var(--surface-1)', minHeight: 180 }}
       aria-hidden="true"
     />
+  )
+}
+
+/** Lo que se ve mientras bajan los datos de la cuenta. No muestra números por lo que explica el
+ * comentario de la compuerta: más vale esperar un segundo que mostrar un saldo ajeno. */
+function EsperandoDatos() {
+  return (
+    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-2 text-center">
+      <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+        Cargando tus datos…
+      </p>
+      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        Esperamos a tener los datos de tu cuenta antes de mostrarte cualquier número.
+      </p>
+    </div>
   )
 }
 
@@ -471,6 +489,30 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   // Sincronización con Firestore: solo empieza a escribir en la nube después de intentar
   // leer lo que el usuario ya tenía guardado, para no pisarlo con los valores por defecto.
   const [nubeLista, setNubeLista] = useState(false)
+
+  // Cuánto falta para el tope de 1 MiB por documento de Firestore — ver tamanoDatos.ts.
+  //
+  // No se recalcula en cada tecleo: medir implica serializar todo el negocio, y lo único que mueve
+  // la aguja es que aparezcan o desaparezcan registros. Por eso depende de la CANTIDAD de
+  // registros y no del contenido: editar el monto de una factura no cambia el tamaño en nada
+  // apreciable, agregar mil sí.
+  const cantidadDeRegistros =
+    facturasCargadas.length + pagosCargados.length + chequesCargados.length + remitos.length +
+    productos.length + movimientosStock.length + movimientosDiarios.length +
+    movimientosTesoreria.length + movimientosBancarios.length + anticipos.length
+  // Sin esto la compuerta de abajo encierra a quien no tiene conexión ni caché: nubeLista solo se
+  // enciende con un snapshot de Firestore, y si no llega nunca el cartel "Cargando tus datos…"
+  // queda para siempre. Pasado el plazo se entra con lo último guardado en este navegador —el
+  // comportamiento de antes— pero avisando, porque puede ser un dato viejo o, si nunca cargó
+  // nada, los valores por omisión.
+  const esperaVencida = useEsperaLarga(Boolean(user) && !nubeLista, 8000)
+
+  const avisoEspacio = useMemo(
+    () => (nubeLista ? avisoDeEspacio(negocioDataActual) : null),
+    // negocioDataActual a propósito fuera: ver el comentario de arriba.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [nubeLista, cantidadDeRegistros],
+  )
   const cargaNubeHecha = useRef(false)
 
   // Historial de backups automáticos diarios — ver guardarBackupAutomaticoSiHaceFalta en
@@ -558,7 +600,13 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
         // Se dispara con el dato recién leído de la nube (coherente entre sí, no hace falta
         // esperar a que el estado local termine de asentarse) y es best-effort: si falla, no
         // afecta nada más de la carga.
-        if (esDueno) guardarBackupAutomaticoSiHaceFalta(uidDatos!, d, datos.backupsIndex ?? [])
+        if (esDueno) {
+          // Ya no es "dispará y olvidate": un backup que falla por el tope de tamaño deja la
+          // cuenta sin copias, y eso hay que decirlo. Sin conexión no avisa: se reintenta solo.
+          guardarBackupAutomaticoSiHaceFalta(uidDatos!, d, datos.backupsIndex ?? []).then((fallo) =>
+            setFalloBackup(fallo?.avisar ? fallo : null),
+          )
+        }
       }
       if (primerDato) {
         primerDato = false
@@ -1629,6 +1677,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   const [verSupuestos, setVerSupuestos] = useState<boolean | null>(null)
   /** Por qué la nube rechazó el último guardado, si pasó. */
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null)
+  const [falloBackup, setFalloBackup] = useState<FalloBackup | null>(null)
   /** Lo que se escribe solo en el buscador de Comprobantes al llegar desde el lápiz de Cobranzas. */
   const [busquedaComprobantes, setBusquedaComprobantes] = useState<string | undefined>(undefined)
 
@@ -1997,7 +2046,48 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
       cotizacion={<IndicadorDolar estado={estadoDolar} onConfigurar={() => setConfigDolarAbierta(true)} />}
       sesion={<SesionUsuario />}
     >
+      {/* Hasta que no sepamos si hay datos en la nube, no se dibuja ni un número. Los estados
+          arrancan con valores por omisión (ingresos en 7.000.000, una cuenta con saldo, los montos
+          de cada categoría) para que la app sirva sin cuenta, pero a alguien que SÍ tiene datos
+          esos valores le aparecían como propios por un instante antes de ser reemplazados. En una
+          app de finanzas eso no es un parpadeo cosmético: es leer un saldo que no es el tuyo y
+          decidir con eso. */}
+      {user && !nubeLista && !esperaVencida ? (
+        <EsperandoDatos />
+      ) : (
+        <>
       {aviso}
+      {user && !nubeLista && esperaVencida && (
+        <Card padding="sm" className="mb-3">
+          <p className="text-sm font-semibold" style={{ color: 'var(--status-critical)' }}>
+            No pudimos cargar tus datos de la nube
+          </p>
+          <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Estás viendo lo último que quedó guardado en este navegador, y los cambios que hagas
+            ahora no se están sincronizando. Revisá la conexión y recargá la página.
+          </p>
+        </Card>
+      )}
+      {avisoEspacio && (
+        <Card padding="sm" className="mb-3">
+          <p className="text-sm font-semibold" style={{ color: avisoEspacio.nivel === 'critico' ? 'var(--status-critical)' : 'var(--text-primary)' }}>
+            {avisoEspacio.titulo}
+          </p>
+          <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            {avisoEspacio.detalle}
+          </p>
+        </Card>
+      )}
+      {falloBackup && (
+        <Card padding="sm" className="mb-3">
+          <p className="text-sm font-semibold" style={{ color: 'var(--status-critical)' }}>
+            La copia de seguridad diaria no se hizo
+          </p>
+          <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            {falloBackup.mensaje}
+          </p>
+        </Card>
+      )}
       {seccion === 'ingresosGastos' && (
         <Suspense fallback={<CargandoGrafico />}>
           <IngresosGastos
@@ -2674,6 +2764,8 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           estado={estadoDolar}
           onCerrar={() => setConfigDolarAbierta(false)}
         />
+      )}
+        </>
       )}
     </AppShell>
   )

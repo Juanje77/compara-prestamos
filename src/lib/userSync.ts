@@ -15,6 +15,7 @@ import {
   type ContenidoBloque,
 } from './negocioBloques'
 import type { BloqueDatos } from './permisos'
+import { clasificarFallo, type FalloBackup } from './falloBackup'
 
 export interface NegocioDataUsuario {
   ingresos: number
@@ -342,19 +343,23 @@ export function suscribirseADatosUsuario(
  * acaba de leer de la nube — no hace falta esperar a que el estado local termine de asentarse,
  * porque esto se llama justo al conectar, con datos recién traídos y ya coherentes entre sí.
  * Guarda como mucho uno por día y no deja crecer el historial más allá de
- * MAX_BACKUPS_AUTOMATICOS, borrando los más viejos. Es best-effort: si algo falla acá (sin
- * conexión, permisos) no debe romper la carga normal de la app — el backup manual sigue andando.
+ * MAX_BACKUPS_AUTOMATICOS, borrando los más viejos.
+ *
+ * Sigue siendo best-effort —si falla no rompe la carga de la app, y el backup manual sigue
+ * andando— pero ya no se calla: devuelve el fallo clasificado para que la pantalla avise cuando
+ * hace falta. Tragarse el error dejaba a una cuenta que pasó el tope de 1 MiB sin copias y sin
+ * enterarse, que es el peor final posible para una copia de seguridad.
  */
 export async function guardarBackupAutomaticoSiHaceFalta(
   uid: string,
   negocioData: NegocioDataUsuario,
   indiceActual: BackupAutomaticoEntry[],
-): Promise<void> {
+): Promise<FalloBackup | null> {
   const hoy = new Date().toISOString().slice(0, 10)
-  if (indiceActual.some((b) => b.id === hoy)) return
+  if (indiceActual.some((b) => b.id === hoy)) return null
   try {
     const api = await obtenerApi()
-    if (!api) return
+    if (!api) return null
     await api.setDoc(api.doc(api.db, 'users', uid, 'backups', hoy), negocioData)
 
     const indiceOrdenado = [...indiceActual.filter((b) => b.id !== hoy), { id: hoy, creadoEn: Date.now() }].sort(
@@ -366,8 +371,9 @@ export async function guardarBackupAutomaticoSiHaceFalta(
 
     await api.setDoc(api.doc(api.db, 'users', uid), { backupsIndex: vigentes }, { merge: true })
     await Promise.all(aBorrar.map((b) => api.deleteDoc(api.doc(api.db, 'users', uid, 'backups', b.id))))
-  } catch {
-    // Best-effort — ver comentario de la función.
+    return null
+  } catch (e) {
+    return clasificarFallo(e)
   }
 }
 
