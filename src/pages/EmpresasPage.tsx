@@ -315,18 +315,32 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   }, [seccion, puedeVerSeccion])
 
   const [mostrarPlanes, setMostrarPlanes] = useState(false)
-  const [ingresos, setIngresos] = useState(() => cargarNegocioData()?.ingresos ?? 7000000)
+
+  // Los valores de ejemplo (ingresos en 7.000.000, los montos de cada categoría, una cuenta con
+  // saldo) existen para que alguien SIN cuenta pueda entrar, mover los números y entender para qué
+  // sirve la app. A quien tiene cuenta no le sirven de nada: o tiene sus datos guardados, o está
+  // arrancando de cero y los suyos son los que va a cargar él.
+  //
+  // Y hacen daño. Se dibujaban como propios en el instante entre que monta la pantalla y llegan
+  // los datos de la nube, y un saldo ajeno leído de reojo en una app de finanzas es una decisión
+  // tomada sobre un número falso. La compuerta de más abajo tapa ese instante; esto saca el
+  // número de raíz, que es lo que hay que hacer: una compuerta se puede volver a abrir sola
+  // mañana por otro camino, un valor que no existe no se puede mostrar.
+  const conCuenta = Boolean(user)
+  const [ingresos, setIngresos] = useState(() => cargarNegocioData()?.ingresos ?? (conCuenta ? 0 : 7000000))
   const [meses, setMeses] = useState(() => cargarNegocioData()?.meses ?? 6)
   const [montos, setMontos] = useState<Record<string, number>>(() => {
-    const defaults = Object.fromEntries(CATEGORIAS_CONFIG.map((c) => [c.key, c.default]))
+    const defaults = Object.fromEntries(CATEGORIAS_CONFIG.map((c) => [c.key, conCuenta ? 0 : c.default]))
     const guardados = cargarNegocioData()?.montos
     return guardados ? { ...defaults, ...guardados } : defaults
   })
   const [cuentas, setCuentas] = useState<CuentaBancaria[]>(() => {
     const guardadas = cargarNegocioData()?.cuentas
-    return guardadas && guardadas.length > 0
-      ? guardadas
-      : [{ id: generarId(), nombre: 'Cuenta corriente principal', saldo: 2000000 }]
+    if (guardadas && guardadas.length > 0) return guardadas
+    // Con cuenta, ninguna: que la cree la persona. Una cuenta de mentira con saldo de mentira es
+    // lo primero que ve en Tesorería, y se la puede creer.
+    if (conCuenta) return []
+    return [{ id: generarId(), nombre: 'Cuenta corriente principal', saldo: 2000000 }]
   })
   const [deudas, setDeudas] = useState<DeudaTipo[]>(() => cargarNegocioData()?.deudas ?? [])
   const [bienes, setBienes] = useState<Bien[]>(() => cargarNegocioData()?.bienes ?? [])
