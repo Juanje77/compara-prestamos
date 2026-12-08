@@ -10,8 +10,9 @@
 // precios se leen de precios.ts para que no se desactualicen solos. Si mañana se agrega un
 // servicio que recibe datos, va acá también.
 //
-// Lo que está entre [COMPLETAR] son los datos del titular, que no viven en el código: los llena
-// Juan antes de publicar.
+// Los datos del titular viven en las cuatro constantes de abajo, no desparramados por el texto:
+// si cambia el correo de contacto o el domicilio, se toca un solo lugar y queda consistente en los
+// dos documentos.
 
 import { Link } from 'react-router-dom'
 import { PRECIOS } from '../lib/precios'
@@ -21,10 +22,10 @@ import { formatoMoneda } from '../lib/finance'
  * fondo: una política sin fecha no sirve para demostrar qué decía cuando alguien se suscribió. */
 const ULTIMA_ACTUALIZACION = '7 de diciembre de 2026'
 
-const TITULAR = '[COMPLETAR: razón social o nombre del titular]'
-const CUIT = '[COMPLETAR: CUIT]'
-const DOMICILIO = '[COMPLETAR: domicilio legal]'
-const CORREO = '[COMPLETAR: correo de contacto]'
+const TITULAR = 'Juan Jesús Costantini'
+const CUIT = '20-41548860-3'
+const DOMICILIO = 'Santa Rosa, Provincia de La Pampa'
+const CORREO = 'juanjesuscostantini@gmail.com'
 
 function Documento({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
@@ -217,7 +218,7 @@ export function TerminosPage() {
       <Seccion titulo="11. Ley aplicable">
         <p>
           Estos términos se rigen por las leyes de la República Argentina. Para cualquier
-          controversia son competentes los tribunales ordinarios de [COMPLETAR: jurisdicción], sin
+          controversia son competentes los tribunales ordinarios de Santa Rosa, Provincia de La Pampa, sin
           perjuicio del derecho del consumidor a demandar en su propio domicilio.
         </p>
       </Seccion>
