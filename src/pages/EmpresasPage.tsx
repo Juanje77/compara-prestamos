@@ -148,6 +148,7 @@ import {
   type TipoMovimientoStock,
 } from '../lib/cfo'
 import { Card } from '../components/Card'
+import { ChatRapido } from '../components/ChatRapido'
 import { Button } from '../components/Button'
 import { formatoMoneda, formatoPorcentaje } from '../lib/finance'
 import { exportarParaContador } from '../lib/contadorExport'
@@ -1770,6 +1771,16 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   const rankingProveedores = useMemo(() => calcularRanking(facturas, 'recibida'), [facturas])
   const margenTotal = useMemo(() => calcularMargenBrutoTotal(facturas), [facturas])
   const aging = useMemo(() => calcularAgingCuentas(facturas, pagos), [facturas, pagos])
+  // Los nombres que el chat puede reconocer. Salen de lo ya cargado —cuentas corrientes y
+  // comprobantes— porque el chat no inventa contrapartes: si el nombre no existe, lo trata como un
+  // movimiento de caja y lo dice.
+  const contrapartesParaChat = useMemo(() => {
+    const de = (tipo: TipoFactura) => [
+      ...new Set(facturas.filter((f) => f.tipo === tipo).map((f) => f.contraparte).filter(Boolean)),
+    ]
+    return { clientes: [...new Set([...de('emitida'), ...clientesManual])], proveedores: de('recibida') }
+  }, [facturas, clientesManual])
+
   const cuentaCorrienteCobrar = useMemo(
     () => agruparCuentaCorriente(facturas, pagos, remitos, anticipos, 'emitida'),
     [facturas, pagos, remitos, anticipos],
@@ -2780,6 +2791,21 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
         />
       )}
         </>
+      )}
+      {/* Fuera de la compuerta de carga a propósito: el chat se dibuja igual, pero sus respuestas
+          salen de los datos ya convertidos, así que mientras no haya datos solo va a contestar que
+          no hay nada — que es la verdad, no un número inventado. */}
+      {user && nubeLista && (
+        <ChatRapido
+          datos={{ cobrar: cuentaCorrienteCobrar, pagar: cuentaCorrientePagar, cuentas, cheques, hoyISO: hoyISO() }}
+          clientes={contrapartesParaChat.clientes}
+          proveedores={contrapartesParaChat.proveedores}
+          formato={formatoMoneda}
+          onCargarMovimiento={(m) => handleAgregarMovimientoDiario(m)}
+          onAplicarPago={(contraparte, lado, monto, fecha, medioPago) =>
+            handleAplicarPagoCuenta(contraparte, lado, monto, fecha, medioPago)
+          }
+        />
       )}
     </AppShell>
   )
