@@ -145,7 +145,7 @@ export function ChatRapido({ datos, clientes, proveedores, formato, onCargarMovi
       <button
         onClick={() => setAbierto(true)}
         aria-label="Abrir el chat rápido"
-        className="fixed right-5 bottom-24 z-50 flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-transform hover:scale-105"
+        className="fixed right-5 bottom-24 z-[60] flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-transform hover:scale-105"
         style={{ background: 'var(--accent)', color: 'white' }}
       >
         <MessageSquare size={24} aria-hidden="true" />
@@ -154,13 +154,16 @@ export function ChatRapido({ datos, clientes, proveedores, formato, onCargarMovi
   }
 
   return (
+    // En el celular ocupa casi toda la pantalla: un panel chico contra el borde deja el teclado
+    // tapando lo que acabás de escribir. En pantalla grande vuelve a ser una ventanita. El z-60 lo
+    // pone por encima del botón de WhatsApp, que si no se le monta arriba del campo de texto.
     <div
-      className="fixed right-5 bottom-5 z-50 flex max-h-[80vh] w-[min(26rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border shadow-2xl"
-      style={{ borderColor: 'var(--border)', background: 'var(--surface-0)' }}
+      className="fixed inset-x-3 top-16 bottom-3 z-[60] flex flex-col overflow-hidden rounded-2xl border shadow-2xl sm:inset-x-auto sm:top-auto sm:right-5 sm:bottom-5 sm:max-h-[80vh] sm:w-[26rem]"
+      style={{ borderColor: 'var(--border)', background: 'var(--surface-1)' }}
     >
       <header
         className="flex items-center justify-between border-b px-4 py-2.5"
-        style={{ borderColor: 'var(--border)', background: 'var(--surface-1)' }}
+        style={{ borderColor: 'var(--border)', background: 'var(--surface-2)' }}
       >
         <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
           Carga rápida
@@ -172,11 +175,15 @@ export function ChatRapido({ datos, clientes, proveedores, formato, onCargarMovi
         {lineas.map((l, i) => (
           <p
             key={i}
-            className={`max-w-[90%] rounded-xl px-3 py-2 text-sm whitespace-pre-line ${l.de === 'persona' ? 'ml-auto' : ''}`}
+            // Las burbujas de la app llevan borde: en el tema claro --surface-1 y --surface-2 son
+            // casi el mismo blanco, así que sin borde el globo desaparece contra el panel.
+            className={`max-w-[90%] rounded-xl px-3 py-2 text-sm whitespace-pre-line ${
+              l.de === 'persona' ? 'ml-auto' : 'border'
+            }`}
             style={
               l.de === 'persona'
                 ? { background: 'var(--accent)', color: 'white' }
-                : { background: 'var(--surface-1)', color: 'var(--text-secondary)' }
+                : { background: 'var(--surface-2)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }
             }
           >
             {l.texto}
@@ -241,7 +248,7 @@ export function ChatRapido({ datos, clientes, proveedores, formato, onCargarMovi
           placeholder="cobré 50 lucas de…"
           aria-label="Escribí qué cargar o qué querés saber"
           className="flex-1 rounded-lg border px-3 py-2 text-sm"
-          style={{ borderColor: 'var(--border)', background: 'var(--surface-1)', color: 'var(--text-primary)' }}
+          style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--text-primary)' }}
         />
         <Button type="submit" variante="primario" aria-label="Enviar" icono={<Send size={16} aria-hidden="true" />}>
           <span className="sr-only">Enviar</span>
