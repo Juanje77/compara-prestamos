@@ -11,6 +11,10 @@
   --border: rgba(11, 11, 11, 0.1);
   --series-blue: #0052ff;
   --series-blue-soft: #00a3ff;
+  /* El botón del chat rápido. Va al revés en cada tema a propósito: azul sobre el fondo claro y
+     blanco sobre el oscuro es, en los dos casos, lo que más se despega de la página. */
+  --chat-boton: #0052ff;
+  --chat-boton-icono: #ffffff;
   --series-2: #eb6834;
   --series-3: #1baf7a;
   --series-4: #eda100;
@@ -49,6 +53,8 @@
     --border: rgba(255, 255, 255, 0.1);
     --series-blue: #2f7bff;
     --series-blue-soft: #00a3ff;
+    --chat-boton: #ffffff;
+    --chat-boton-icono: #0052ff;
     --series-2: #d95926;
     --series-3: #199e70;
     --series-4: #c98500;
@@ -83,6 +89,8 @@
   --border: rgba(255, 255, 255, 0.1);
   --series-blue: #2f7bff;
   --series-blue-soft: #00a3ff;
+  --chat-boton: #ffffff;
+  --chat-boton-icono: #0052ff;
   --series-2: #d95926;
   --series-3: #199e70;
   --series-4: #c98500;

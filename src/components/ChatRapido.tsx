@@ -146,7 +146,7 @@ export function ChatRapido({ datos, clientes, proveedores, formato, onCargarMovi
         onClick={() => setAbierto(true)}
         aria-label="Abrir el chat rápido"
         className="fixed right-5 bottom-24 z-[60] flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-transform hover:scale-105"
-        style={{ background: 'var(--accent)', color: 'white' }}
+        style={{ background: 'var(--chat-boton)', color: 'var(--chat-boton-icono)' }}
       >
         <MessageSquare size={24} aria-hidden="true" />
       </button>
@@ -182,7 +182,7 @@ export function ChatRapido({ datos, clientes, proveedores, formato, onCargarMovi
             }`}
             style={
               l.de === 'persona'
-                ? { background: 'var(--accent)', color: 'white' }
+                ? { background: 'var(--series-blue)', color: '#fff' }
                 : { background: 'var(--surface-2)', borderColor: 'var(--border)', color: 'var(--text-secondary)' }
             }
           >
@@ -206,7 +206,7 @@ export function ChatRapido({ datos, clientes, proveedores, formato, onCargarMovi
         )}
 
         {(pendiente?.tipo === 'movimiento' || pendiente?.tipo === 'pago-cuenta') && (
-          <div className="rounded-xl border p-3" style={{ borderColor: 'var(--accent)' }}>
+          <div className="rounded-xl border p-3" style={{ borderColor: 'var(--series-blue)' }}>
             <p className="text-xs font-semibold tracking-wide uppercase" style={{ color: 'var(--text-muted)' }}>
               Esto es lo que entendí
             </p>
