@@ -45,4 +45,36 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        // Las librerías, cada una en su propio archivo y siempre el mismo.
+        //
+        // Sin esto, el empaquetador reparte los módulos como le conviene, y un cambio de una línea
+        // en una pantalla reacomoda archivos que no tienen nada que ver: medido entre dos
+        // versiones que se diferenciaban SOLO en el momento en que se dispara el backup, cambiaban
+        // 1.413 KB de 2.790 —la mitad del paquete— incluidos los cuatro archivos de la librería de
+        // gráficos, que nadie había tocado. Eso es lo que la persona vuelve a bajar cada vez que
+        // actualiza, y en una conexión floja se siente.
+        //
+        // Separadas así, estas librerías sólo cambian de nombre cuando se actualiza la dependencia
+        // —casi nunca—, y una actualización normal baja sólo el código propio que cambió.
+        //
+        // El orden importa: se devuelve el PRIMER grupo que coincide. react-dom contiene "react",
+        // así que si "react" se mirara antes se llevaría puesto a react-dom.
+        manualChunks(id: string) {
+          if (!id.includes('node_modules')) return
+          if (id.includes('firebase') || id.includes('@firebase')) return 'vendor-firebase'
+          if (id.includes('recharts') || id.includes('d3-') || id.includes('victory')) return 'vendor-graficos'
+          if (id.includes('jspdf')) return 'vendor-pdf'
+          if (id.includes('xlsx') || id.includes('exceljs')) return 'vendor-excel'
+          if (id.includes('react-router')) return 'vendor-router'
+          if (id.includes('react-dom') || id.includes('scheduler')) return 'vendor-react'
+          if (id.includes('/react/') || id.includes('react/jsx')) return 'vendor-react'
+          if (id.includes('lucide-react')) return 'vendor-iconos'
+          return 'vendor'
+        },
+      },
+    },
+  },
 })
