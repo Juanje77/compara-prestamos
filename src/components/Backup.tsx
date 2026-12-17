@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { CloudUpload, Download, HardDriveDownload, RotateCcw, Save, Upload } from 'lucide-react'
 import { slugNegocio, type NegocioData } from '../lib/negocioData'
-import { MAX_BACKUPS_AUTOMATICOS, type BackupAutomaticoEntry } from '../lib/userSync'
+import type { BackupAutomaticoEntry } from '../lib/userSync'
+import { CADA_HORAS, DIAS } from '../lib/politicaBackups'
 import {
   MAX_BACKUPS_DRIVE,
   conectarDrive,
@@ -369,9 +370,10 @@ export function Backup({ datos, onRestaurar, backupsAutomaticos, onObtenerBackup
           Backups automáticos
         </h3>
         <p className="mb-3 text-xs" style={{ color: 'var(--text-secondary)' }}>
-          Mientras estés logueado, FinCorp guarda solo una copia por día (las últimas{' '}
-          {MAX_BACKUPS_AUTOMATICOS}), sin que tengas que acordarte de nada. Y si estás por hacer un
-          cambio grande, guardá una ahora mismo con el botón.
+          Mientras estés logueado, FinCorp guarda una copia cada {CADA_HORAS} horas de trabajo,
+          sin que tengas que acordarte de nada. Se conservan las del último día una por una, y
+          además la última de cada uno de los últimos {DIAS} días. Las que guardás vos con el
+          botón tienen su propio lugar: ninguna copia automática las borra.
         </p>
 
         {onGuardarAhora && (

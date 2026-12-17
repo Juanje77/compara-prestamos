@@ -2,6 +2,7 @@ import type { CasaDolar } from './cotizaciones'
 import { app, firebaseHabilitado } from './firebase'
 import { escucharDelServidor } from './escucharDelServidor'
 import { obtenerDb } from './firestore'
+import { idDeFranja, repartirBackups } from './politicaBackups'
 import { sinUndefined } from './sinUndefined'
 import type { Anticipo, Bien, Cheque, ClasificacionesProveedores, CuentaBancaria, DatosEmisorFiscal, Deuda, Empleado, Factura, IngresosBrutosManualMes, IvaManualMes, MovimientoBancario, MovimientoDiario, MovimientoStock, MovimientoTesoreria, Pago, Producto, RemitoPresupuesto, Sector } from './cfo'
 import type { Movimiento } from './movimientosSemana'
@@ -112,6 +113,8 @@ function obtenerApi(): Promise<FirestoreApi | null> {
   return apiPromise
 }
 
+/** @deprecated La retención la decide repartirBackups (ver politicaBackups.ts). Se deja porque
+ * puede estar importado desde afuera; no se usa más acá. */
 export const MAX_BACKUPS_AUTOMATICOS = 14
 
 /** El documento de un bloque del negocio — ver negocioBloques.ts y permisos.ts. */
@@ -346,7 +349,8 @@ export function suscribirseADatosUsuario(
  * acaba de leer de la nube — no hace falta esperar a que el estado local termine de asentarse,
  * porque esto se llama justo al conectar, con datos recién traídos y ya coherentes entre sí.
  * Guarda como mucho uno por día y no deja crecer el historial más allá de
- * MAX_BACKUPS_AUTOMATICOS, borrando los más viejos.
+ * la política de politicaBackups.ts, que conserva las últimas de hoy, una por día hacia atrás, y
+ * las manuales en su propio cupo.
  *
  * Sigue siendo best-effort —si falla no rompe la carga de la app, y el backup manual sigue
  * andando— pero ya no se calla: devuelve el fallo clasificado para que la pantalla avise cuando
@@ -358,19 +362,20 @@ export async function guardarBackupAutomaticoSiHaceFalta(
   negocioData: NegocioDataUsuario,
   indiceActual: BackupAutomaticoEntry[],
 ): Promise<FalloBackup | null> {
-  const hoy = new Date().toISOString().slice(0, 10)
-  if (indiceActual.some((b) => b.id === hoy)) return null
+  // Una por franja horaria (ver politicaBackups). Antes era una por día, y eso hacía que perder
+  // una jornada de trabajo significara volver a la copia de la mañana.
+  const franja = idDeFranja()
+  if (indiceActual.some((b) => b.id === franja)) return null
   try {
     const api = await obtenerApi()
     if (!api) return null
-    await api.setDoc(api.doc(api.db, 'users', uid, 'backups', hoy), negocioData)
+    await api.setDoc(api.doc(api.db, 'users', uid, 'backups', franja), negocioData)
 
-    const indiceOrdenado = [...indiceActual.filter((b) => b.id !== hoy), { id: hoy, creadoEn: Date.now() }].sort(
-      (a, b) => a.id.localeCompare(b.id),
-    )
-    const excedente = indiceOrdenado.length - MAX_BACKUPS_AUTOMATICOS
-    const aBorrar = excedente > 0 ? indiceOrdenado.slice(0, excedente) : []
-    const vigentes = excedente > 0 ? indiceOrdenado.slice(excedente) : indiceOrdenado
+    const { conservar, borrar: aBorrar } = repartirBackups([
+      ...indiceActual.filter((b) => b.id !== franja),
+      { id: franja, creadoEn: Date.now() },
+    ])
+    const vigentes = [...conservar].sort((a, b) => a.id.localeCompare(b.id))
 
     await api.setDoc(api.doc(api.db, 'users', uid), { backupsIndex: vigentes }, { merge: true })
     await Promise.all(aBorrar.map((b) => api.deleteDoc(api.doc(api.db, 'users', uid, 'backups', b.id))))
@@ -404,12 +409,11 @@ export async function guardarBackupAhora(
   const entrada: BackupAutomaticoEntry = { id: idBackupManual(), creadoEn: Date.now(), manual: true }
   await api.setDoc(api.doc(api.db, 'users', uid, 'backups', entrada.id), negocioData)
 
-  const ordenado = [...indiceActual.filter((b) => b.id !== entrada.id), entrada].sort((a, b) =>
-    a.id.localeCompare(b.id),
-  )
-  const excedente = ordenado.length - MAX_BACKUPS_AUTOMATICOS
-  const aBorrar = excedente > 0 ? ordenado.slice(0, excedente) : []
-  const vigentes = excedente > 0 ? ordenado.slice(excedente) : ordenado
+  const { conservar, borrar: aBorrar } = repartirBackups([
+    ...indiceActual.filter((b) => b.id !== entrada.id),
+    entrada,
+  ])
+  const vigentes = [...conservar].sort((a, b) => a.id.localeCompare(b.id))
 
   await api.setDoc(api.doc(api.db, 'users', uid), { backupsIndex: vigentes }, { merge: true })
   // La limpieza de los viejos es best-effort: si falla, la copia nueva igual quedó guardada.
