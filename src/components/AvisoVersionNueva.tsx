@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { RefreshCw, X } from 'lucide-react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
+import { estadoGuardadoActual, suscribirAEstadoGuardado, type EstadoGuardado } from '../lib/estadoGuardado'
 
 // "Hay una versión nueva — Actualizar".
 //
@@ -13,7 +15,10 @@ import { useRegisterSW } from 'virtual:pwa-register/react'
 // los pies de una pantalla ya abierta. Ahora espera, y es la persona la que decide cuándo —
 // apretando el botón, que es lo que la activa y recarga.
 //
-// Recargar no pierde nada: lo cargado ya está en el navegador y en la nube.
+// Recargar SÍ puede perder algo, y esa suposición salió cara: el guardado a la nube espera unos
+// segundos después de cada cambio, y si la sincronización estaba caída no salió nada en toda la
+// sesión. Apretar "Actualizar" en ese momento se llevaba puesto el trabajo sin decir una palabra.
+// Por eso el botón ahora mira si hay algo sin confirmar y espera a que esté guardado.
 
 export function AvisoVersionNueva() {
   const {
@@ -21,7 +26,12 @@ export function AvisoVersionNueva() {
     updateServiceWorker,
   } = useRegisterSW()
 
+  const [guardado, setGuardado] = useState<EstadoGuardado>(estadoGuardadoActual)
+  useEffect(() => suscribirAEstadoGuardado(setGuardado), [])
+
   if (!hayVersionNueva) return null
+
+  const sinGuardar = guardado !== 'guardado'
 
   return (
     <div
@@ -32,12 +42,24 @@ export function AvisoVersionNueva() {
       role="status"
     >
       <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-        Hay una versión nueva de FinCorp
+        {guardado === 'sin-sincronizar'
+          ? 'Hay una versión nueva, pero tus cambios no se guardaron'
+          : sinGuardar
+            ? 'Hay una versión nueva — guardando tus cambios…'
+            : 'Hay una versión nueva de FinCorp'}
       </span>
       <button
         type="button"
         onClick={() => updateServiceWorker(true)}
-        className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold"
+        disabled={sinGuardar}
+        title={
+          guardado === 'sin-sincronizar'
+            ? 'No se está guardando en la nube. Si actualizás ahora, perdés lo que cargaste. Revisá la conexión.'
+            : sinGuardar
+              ? 'Esperá a que terminen de guardarse los cambios.'
+              : undefined
+        }
+        className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
         style={{ background: 'var(--series-blue)', color: '#fff' }}
       >
         <RefreshCw size={14} aria-hidden="true" /> Actualizar

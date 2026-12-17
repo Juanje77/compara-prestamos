@@ -1,6 +1,7 @@
 import type { CasaDolar } from './cotizaciones'
 import { app, firebaseHabilitado } from './firebase'
 import { escucharDelServidor } from './escucharDelServidor'
+import { obtenerDb } from './firestore'
 import { sinUndefined } from './sinUndefined'
 import type { Anticipo, Bien, Cheque, ClasificacionesProveedores, CuentaBancaria, DatosEmisorFiscal, Deuda, Empleado, Factura, IngresosBrutosManualMes, IvaManualMes, MovimientoBancario, MovimientoDiario, MovimientoStock, MovimientoTesoreria, Pago, Producto, RemitoPresupuesto, Sector } from './cfo'
 import type { Movimiento } from './movimientosSemana'
@@ -95,7 +96,9 @@ function obtenerApi(): Promise<FirestoreApi | null> {
   if (!apiPromise) {
     apiPromise = (async () => {
       if (!firebaseHabilitado || !app) return null
-      const { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot } = await import('firebase/firestore')
+      const { doc, getDoc, setDoc, deleteDoc, onSnapshot } = await import('firebase/firestore')
+      const db = await obtenerDb()
+      if (!db) return null
       // Toda escritura pasa por la limpieza de undefined — ver sinUndefined.ts. Va acá, en la
       // única puerta de salida, y no en cada pantalla: un campo opcional que quedó vacío hacía
       // fallar el guardado entero y el usuario perdía la sesión de carga.
@@ -103,7 +106,7 @@ function obtenerApi(): Promise<FirestoreApi | null> {
         opciones === undefined
           ? setDoc(ref, sinUndefined(datos))
           : setDoc(ref, sinUndefined(datos), opciones)) as typeof setDoc
-      return { db: getFirestore(app), doc, getDoc, setDoc: setDocLimpio, deleteDoc, onSnapshot }
+      return { db, doc, getDoc, setDoc: setDocLimpio, deleteDoc, onSnapshot }
     })()
   }
   return apiPromise
