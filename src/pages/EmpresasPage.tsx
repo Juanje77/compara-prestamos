@@ -296,6 +296,11 @@ function EsperandoDatos() {
   )
 }
 
+/** Cuánto se espera antes de guardar la copia de seguridad del día. No es un número mágico: es
+ * "después de que la app terminó de abrir". Subir el negocio entero en pleno arranque es lo que
+ * hacía que actualizar se sintiera lentísimo. */
+const ESPERA_BACKUP_MS = 20_000
+
 export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props) {
   const { user } = useAuth()
   // El uid con el que se habla con Firestore. Para un empleado NO es el suyo: es el del dueño de
@@ -540,6 +545,8 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     [nubeLista, cantidadDeRegistros],
   )
   const cargaNubeHecha = useRef(false)
+  /** El reloj del backup diferido, para cancelarlo si la pantalla se va antes de que dispare. */
+  const relojBackup = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Historial de backups automáticos diarios — ver guardarBackupAutomaticoSiHaceFalta en
   // userSync.ts. Llega junto con el resto de los datos del usuario, así que se actualiza solo con
@@ -626,12 +633,22 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
         // Se dispara con el dato recién leído de la nube (coherente entre sí, no hace falta
         // esperar a que el estado local termine de asentarse) y es best-effort: si falla, no
         // afecta nada más de la carga.
-        if (esDueno) {
-          // Ya no es "dispará y olvidate": un backup que falla por el tope de tamaño deja la
-          // cuenta sin copias, y eso hay que decirlo. Sin conexión no avisa: se reintenta solo.
-          guardarBackupAutomaticoSiHaceFalta(uidDatos!, d, datos.backupsIndex ?? []).then((fallo) =>
-            setFalloBackup(fallo?.avisar ? fallo : null),
-          )
+        // El backup NO va acá adentro, aunque el dato ya esté: es el negocio entero en un solo
+        // documento —hasta un mega— y subirlo justo mientras la app arranca le pelea el ancho de
+        // banda a todo lo demás. En una conexión floja eso se siente como que la app no abre.
+        // Se programa para más tarde, cuando ya terminó de cargar, y una sola vez por sesión.
+        if (esDueno && relojBackup.current === null) {
+          const indice = datos.backupsIndex ?? []
+          relojBackup.current = setTimeout(() => {
+            // Si la pestaña está escondida, el navegador frena las subidas igual: se deja para
+            // el próximo arranque en vez de encolar algo que no va a salir.
+            if (document.visibilityState === 'hidden') return
+            // Un backup que falla por el tope de tamaño deja la cuenta sin copias, y eso hay que
+            // decirlo. Sin conexión no avisa: se reintenta solo en la próxima sesión.
+            guardarBackupAutomaticoSiHaceFalta(uidDatos!, d, indice).then((fallo) =>
+              setFalloBackup(fallo?.avisar ? fallo : null),
+            )
+          }, ESPERA_BACKUP_MS)
         }
       }
       if (primerDato) {
@@ -643,7 +660,13 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     // rechace el listener, y la pantalla se quedaría esperando un documento que nunca llega.
     bloquesVisibles,
     )
-    return () => dejarDeEscuchar()
+    return () => {
+      dejarDeEscuchar()
+      if (relojBackup.current !== null) {
+        clearTimeout(relojBackup.current)
+        relojBackup.current = null
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, uidDatos])
 
