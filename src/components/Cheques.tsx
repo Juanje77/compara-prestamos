@@ -4,7 +4,7 @@ import type { Cheque, CuentaBancaria, EstadoCheque, Factura, Pago, TipoCheque } 
 import { calcularSaldoFactura, calcularTotalesCheques, estadosChequeDisponibles, etiquetaEstadoCheque, montoNetoCheque } from '../lib/cfo'
 import { formatoImporte, formatoMoneda } from '../lib/finance'
 import { aplicarEndoso, facturasEndosables, montoDelChequeEn } from '../lib/endoso'
-import { filtrarCheques, type FiltroTipoCheque } from '../lib/filtrarCheques'
+import { contarPorEstado, filtrarCheques, type FiltroEstadoCheque, type FiltroTipoCheque } from '../lib/filtrarCheques'
 import type { Moneda } from '../lib/cotizaciones'
 import { InputMoneda } from './InputMoneda'
 import { IconButton } from './IconButton'
@@ -53,6 +53,10 @@ export function Cheques({ cheques, facturas, pagos, cuentas, onAgregar, onCambia
   /** Filtros de la lista. Son de la LISTA, no del formulario de arriba: el `tipo` de ahí decide
    * qué se está por cargar, y mezclarlos haría que elegir qué mirar cambie qué se carga. */
   const [verTipo, setVerTipo] = useState<FiltroTipoCheque>('todos')
+  // Arranca en "En cartera" a propósito: una empresa con chequera junta cientos de cheques por
+  // año y los que ya pasaron no se miran más. El contador al lado de cada filtro deja a la vista
+  // que los otros siguen ahí, para que nadie crea que se borraron.
+  const [verEstado, setVerEstado] = useState<FiltroEstadoCheque>('cartera')
   const [busqueda, setBusqueda] = useState('')
   const [tipo, setTipo] = useState<TipoCheque>('recibido')
   const [importando, setImportando] = useState(false)
@@ -104,7 +108,13 @@ export function Cheques({ cheques, facturas, pagos, cuentas, onAgregar, onCambia
   const [busquedaFactura, setBusquedaFactura] = useState('')
 
   const totales = calcularTotalesCheques(cheques)
-  const listado = filtrarCheques(cheques, { tipo: verTipo, busqueda })
+  const listado = filtrarCheques(cheques, { tipo: verTipo, estado: verEstado, busqueda })
+  const porEstado = contarPorEstado(cheques)
+  // Lo mismo que se está buscando, pero sin el filtro de situación. Sirve para un solo caso, que
+  // es justamente el peligro de arrancar filtrado: alguien busca un cheque viejo, no aparece, y
+  // concluye que se borró. Si existe en otra situación, hay que decírselo.
+  const enOtrasSituaciones =
+    verEstado === 'todos' ? 0 : filtrarCheques(cheques, { tipo: verTipo, estado: 'todos', busqueda }).length
 
   // No se exige que la factura esté sin cobrar/pagar: muchos cargan el comprobante ya marcado
   // como cumplido y recién después arman el cheque que lo cubre, para dejar el registro de con
@@ -442,6 +452,30 @@ export function Cheques({ cheques, facturas, pagos, cuentas, onAgregar, onCambia
                   </button>
                 ))}
               </div>
+              <div className="flex shrink-0 rounded-lg border p-0.5" style={{ borderColor: 'var(--border)' }} role="group" aria-label="En qué situación">
+                {([
+                  ['cartera', 'En cartera'],
+                  ['cerrados', 'Ya cobrados'],
+                  ['rechazados', 'Rechazados'],
+                  ['todos', 'Todos'],
+                ] as const).map(([valor, etiqueta]) => (
+                  <button
+                    key={valor}
+                    type="button"
+                    onClick={() => setVerEstado(valor)}
+                    aria-pressed={verEstado === valor}
+                    className="rounded-md px-2.5 py-1 text-xs font-medium"
+                    style={
+                      verEstado === valor
+                        ? { background: 'var(--series-blue)', color: '#fff' }
+                        : { color: 'var(--text-secondary)' }
+                    }
+                  >
+                    {etiqueta}
+                    <span className="tabular ml-1 opacity-70">{porEstado[valor]}</span>
+                  </button>
+                ))}
+              </div>
               <div className="relative shrink-0">
                 <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
                 <input
@@ -459,7 +493,9 @@ export function Cheques({ cheques, facturas, pagos, cuentas, onAgregar, onCambia
               <p className="py-3 text-sm" style={{ color: 'var(--text-muted)' }}>
                 {cheques.length === 0
                   ? 'Todavía no cargaste ningún cheque.'
-                  : `Ningún cheque coincide con lo que buscaste${verTipo !== 'todos' ? ` entre los ${verTipo === 'emitido' ? 'emitidos' : 'recibidos'}` : ''}.`}
+                  : enOtrasSituaciones > 0
+                    ? `Acá no hay ninguno, pero ${enOtrasSituaciones === 1 ? 'hay 1 que coincide' : `hay ${enOtrasSituaciones} que coinciden`} en otra situación. Probá con "Todos".`
+                    : `Ningún cheque coincide con lo que buscaste${verTipo !== 'todos' ? ` entre los ${verTipo === 'emitido' ? 'emitidos' : 'recibidos'}` : ''}.`}
               </p>
             )}
             <ul className="max-h-96 space-y-1.5 overflow-y-auto">
