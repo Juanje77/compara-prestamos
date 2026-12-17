@@ -6,9 +6,6 @@ type Listener = { ruta: string; opciones: unknown; onNext: (snap: unknown) => vo
 const listeners: Listener[] = []
 
 vi.mock('./firebase', () => ({ app: {}, firebaseHabilitado: true }))
-// La conexión ahora se crea en un solo lugar, con caché persistente (ver firestore.ts). Acá no se
-// prueba eso: se devuelve una conexión cualquiera para poder seguir manejando los snapshots a mano.
-vi.mock('./firestore', () => ({ obtenerDb: () => Promise.resolve({}) }))
 vi.mock('firebase/firestore', () => ({
   getFirestore: () => ({}),
   doc: (_db: unknown, ...partes: string[]) => ({ ruta: partes.join('/') }),

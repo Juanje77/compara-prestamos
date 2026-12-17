@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { app, firebaseHabilitado } from './firebase'
 import { escucharDelServidor } from './escucharDelServidor'
-import { obtenerDb } from './firestore'
 
 /** "premium" internamente sigue siendo el valor guardado para el nivel medio (mostrado al
  * usuario como "Medio") — no se renombra para no romper el acceso de quienes ya están
@@ -67,10 +66,8 @@ function obtenerApi(): Promise<FirestoreApi | null> {
   if (!apiPromise) {
     apiPromise = (async () => {
       if (!firebaseHabilitado || !app) return null
-      const { doc, onSnapshot } = await import('firebase/firestore')
-      const db = await obtenerDb()
-      if (!db) return null
-      return { db, doc, onSnapshot }
+      const { getFirestore, doc, onSnapshot } = await import('firebase/firestore')
+      return { db: getFirestore(app), doc, onSnapshot }
     })()
   }
   return apiPromise

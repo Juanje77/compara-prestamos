@@ -174,7 +174,6 @@ import {
 } from '../lib/userSync'
 import type { FalloBackup } from '../lib/falloBackup'
 import { avisoDeEspacio } from '../lib/tamanoDatos'
-import { fijarEstadoGuardado } from '../lib/estadoGuardado'
 import { useEsperaLarga } from '../lib/esperaLarga'
 import { numeroComprobanteFormateado } from '../lib/facturacionElectronica'
 import { useAuth } from '../lib/AuthContext'
@@ -530,11 +529,6 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   // comportamiento de antes— pero avisando, porque puede ser un dato viejo o, si nunca cargó
   // nada, los valores por omisión.
   const esperaVencida = useEsperaLarga(Boolean(user) && !nubeLista, 8000)
-  useEffect(() => {
-    // Con la nube sin confirmar no se guarda NADA —el efecto de abajo corta antes—, así que todo
-    // lo que se cargue en ese rato vive sólo en este navegador. Recargar ahí lo borra.
-    if (user && !nubeLista) fijarEstadoGuardado('sin-sincronizar')
-  }, [user, nubeLista])
 
   const avisoEspacio = useMemo(
     () => (nubeLista ? avisoDeEspacio(negocioDataActual) : null),
@@ -662,25 +656,18 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     // pasen los 800ms, el listener de "se está por ir" dispara el mismo envío ya, en vez de dejar
     // que se pierda con el setTimeout cancelado — es la ventana que causaba que un comprobante
     // recién cargado desapareciera al recargar rápido.
-    // Desde que cambia algo hasta que la nube lo confirma, recargar puede perderlo. El aviso de
-    // versión nueva mira esto antes de dejar apretar "Actualizar".
-    fijarEstadoGuardado('pendiente')
     let enviado = false
     function enviarAhora() {
       if (enviado) return
       enviado = true
       guardarDatosUsuario(uidDatos!, { negocioData }, bloquesVisibles)
-        .then(() => {
-          setErrorGuardado(null)
-          fijarEstadoGuardado('guardado')
-        })
+        .then(() => setErrorGuardado(null))
         .catch((e: unknown) => {
           // Los datos siguen a salvo en localStorage, pero esto NO se descarta en silencio: antes
           // se tragaba el error y la persona seguía cargando durante horas creyendo que todo iba
           // a su cuenta. El mensaje del servidor se muestra tal cual porque es lo único que
           // permite diagnosticar (permisos, cuota, sin red).
           setErrorGuardado(e instanceof Error ? e.message : 'No se pudo guardar en la nube.')
-          fijarEstadoGuardado('sin-sincronizar')
         })
     }
 
