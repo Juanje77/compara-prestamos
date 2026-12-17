@@ -13,7 +13,15 @@ import { AppShell } from '../components/AppShell'
 import { SesionUsuario } from '../components/Layout'
 import type { ReactNode } from 'react'
 import { ConfigDolar, type ConfigDolarValor } from '../components/ConfigDolar'
-import { chequesEnPesos, cuentasEnPesos, facturasEnPesos, montoEnMonedaDe, pagosEnPesos } from '../lib/convertirMonedas'
+import {
+  chequesEnPesos,
+  cuentasEnPesos,
+  facturasEnPesos,
+  faltaCotizacion,
+  faltaCotizacionEnComprobantes,
+  montoEnMonedaDe,
+  pagosEnPesos,
+} from '../lib/convertirMonedas'
 import { aplicarEndoso } from '../lib/endoso'
 import { armarTransferencia, patasDeLaTransferencia, type DatosTransferencia } from '../lib/transferencias'
 import { armarExtractos } from '../lib/extractoCuentaCorriente'
@@ -1671,6 +1679,15 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     [cuentas, estadoDolar.actual],
   )
   const saldoInicial = calcularSaldoTotalBancos(cuentasConvertidas)
+
+  // Sin cotización, lo que está en dólares NO se convierte: se suma por su número, o sea un dólar
+  // contado como un peso. Eso fue una decisión deliberada —poner cero haría ver una caja vacía que
+  // no lo está— pero se apoyaba en que la pantalla avisara, y el aviso existía solo en Tesorería.
+  // En el Dashboard y en la proyección el número salía mal y callado, que es la peor combinación:
+  // una caja que parece mil veces más chica se lee como "no me toma los dólares".
+  const sinCotizacion =
+    faltaCotizacion(cuentas, estadoDolar.actual) ||
+    faltaCotizacionEnComprobantes(facturasCargadas, chequesCargados, estadoDolar.actual)
   const deudaTotal = calcularDeudaTotal(deudas)
   const cuotaDeudaTotal = calcularCuotaDeudaTotal(deudas)
 
@@ -2090,6 +2107,19 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
             Estás viendo lo último que quedó guardado en este navegador, y los cambios que hagas
             ahora no se están sincronizando. Revisá la conexión y recargá la página.
+          </p>
+        </Card>
+      )}
+      {sinCotizacion && (
+        <Card padding="sm" className="mb-3">
+          <p className="text-sm font-semibold" style={{ color: 'var(--status-critical)' }}>
+            Hay saldos en dólares sin convertir
+          </p>
+          <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            No pudimos traer la cotización, así que lo que está en dólares se está sumando por su
+            número, como si un dólar fuera un peso. Todo lo que mezcle pesos y dólares —la caja, la
+            proyección, lo que te deben— está muy por debajo de lo real hasta que se resuelva.
+            Podés fijar el tipo de cambio a mano desde el indicador del dólar, arriba.
           </p>
         </Card>
       )}

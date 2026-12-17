@@ -165,3 +165,34 @@ describe('montoEnMonedaDe', () => {
     expect(montoEnMonedaDe(100, 'USD', 'ARS', null)).toBe(100)
   })
 })
+
+describe('qué pasa cuando no hay cotización', () => {
+  const cotizacion = null
+
+  it('una cuenta en dólares se suma por su número, no en cero', () => {
+    // Es la decisión documentada: poner cero haría ver una caja vacía que no lo está. Pero el
+    // número resultante es mentira, y por eso faltaCotizacion tiene que dar true.
+    const cuentas = [{ id: 'a', nombre: 'Caja USD', saldo: 10_000, moneda: 'USD' as const }]
+    expect(cuentasEnPesos(cuentas, cotizacion)[0].saldo).toBe(10_000)
+    expect(faltaCotizacion(cuentas, cotizacion)).toBe(true)
+  })
+
+  it('avisa también por facturas y cheques en dólares, no solo por las cuentas', () => {
+    const factura = { id: 'f', tipo: 'emitida', tipoComprobante: 'factura', contraparte: 'X', monto: 100, fecha: '2026-12-01', moneda: 'USD' } as never
+    expect(faltaCotizacionEnComprobantes([factura], [], cotizacion)).toBe(true)
+    expect(faltaCotizacionEnComprobantes([], [], cotizacion)).toBe(false)
+  })
+
+  it('con cotización no avisa nada y convierte de verdad', () => {
+    const coti = { casa: 'oficial' as const, compra: 1400, venta: 1450, actualizado: '2026-12-17' }
+    const cuentas = [{ id: 'a', nombre: 'Caja USD', saldo: 10_000, moneda: 'USD' as const }]
+    expect(cuentasEnPesos(cuentas, coti)[0].saldo).toBe(14_000_000)
+    expect(faltaCotizacion(cuentas, coti)).toBe(false)
+  })
+
+  it('lo que está en pesos no se toca jamás, haya cotización o no', () => {
+    const cuentas = [{ id: 'a', nombre: 'Caja', saldo: 500_000 }]
+    expect(cuentasEnPesos(cuentas, null)[0].saldo).toBe(500_000)
+    expect(faltaCotizacion(cuentas, null)).toBe(false)
+  })
+})
