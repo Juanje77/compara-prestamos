@@ -343,7 +343,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     const guardados = cargarNegocioData()?.montos
     return guardados ? { ...defaults, ...guardados } : defaults
   })
-  const [cuentas, setCuentas] = useState<CuentaBancaria[]>(() => {
+  const [cuentasCargadas, setCuentasCargadas] = useState<CuentaBancaria[]>(() => {
     const guardadas = cargarNegocioData()?.cuentas
     if (guardadas && guardadas.length > 0) return guardadas
     // Con cuenta, ninguna: que la cree la persona. Una cuenta de mentira con saldo de mentira es
@@ -454,7 +454,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   const valoresPrevios = useRef<unknown[] | null>(null)
   useEffect(() => {
     const actuales = [
-      ingresos, meses, montos, cuentas, deudas, bienes, realManualPorMes, ventasManualPorMes,
+      ingresos, meses, montos, cuentasCargadas, deudas, bienes, realManualPorMes, ventasManualPorMes,
       facturasCargadas, clasificaciones, clientesManual, chequesCargados, pagosCargados, remitos, sectores, empleados,
       datosEmisorFiscal, anticipos, productos, movimientosStock,
       movimientosTesoreria, movimientosBancarios, ivaManualPorMes, ingresosBrutosManualPorMes,
@@ -468,7 +468,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     setActualizadoEn(Date.now())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    ingresos, meses, montos, cuentas, deudas, bienes, realManualPorMes, ventasManualPorMes,
+    ingresos, meses, montos, cuentasCargadas, deudas, bienes, realManualPorMes, ventasManualPorMes,
     facturasCargadas, clasificaciones, clientesManual, chequesCargados, pagosCargados, remitos, sectores, empleados,
     datosEmisorFiscal, anticipos, productos, movimientosStock,
     movimientosTesoreria, movimientosBancarios, ivaManualPorMes, ingresosBrutosManualPorMes,
@@ -488,7 +488,10 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   // campos tres veces.
   const negocioDataActual: NegocioData = useMemo(
     () => ({
-      ingresos, meses, montos, cuentas, deudas, bienes, realManualPorMes, ventasManualPorMes,
+      ingresos, meses, montos, deudas, bienes, realManualPorMes, ventasManualPorMes,
+      // El campo se sigue llamando `cuentas` en Firestore: renombrarlo acá cambiaría el nombre
+      // del dato guardado y dejaría de encontrar lo que ya está escrito en todas las cuentas.
+      cuentas: cuentasCargadas,
       // Lo que se guarda es lo CRUDO, en la moneda en que se cargó. Guardar lo convertido
       // escribiría pesos adentro de un campo que dice dólares: el dato quedaría destruido y
       // encima distinto según la cotización del día en que a alguien le tocó guardar.
@@ -500,7 +503,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
       historialMensual, cotizacionConfig, objetivosDePlazo,
     }),
     [
-      ingresos, meses, montos, cuentas, deudas, bienes, realManualPorMes, ventasManualPorMes,
+      ingresos, meses, montos, cuentasCargadas, deudas, bienes, realManualPorMes, ventasManualPorMes,
       facturasCargadas, clasificaciones, clientesManual, chequesCargados, pagosCargados, remitos, sectores, empleados,
       datosEmisorFiscal, anticipos, productos, movimientosStock,
       movimientosTesoreria, movimientosBancarios, ivaManualPorMes, ingresosBrutosManualPorMes,
@@ -590,7 +593,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           setIngresos(d.ingresos)
           setMeses(d.meses)
           setMontos((prev) => ({ ...prev, ...d.montos }))
-          setCuentas(d.cuentas)
+          setCuentasCargadas(d.cuentas)
           setDeudas(d.deudas)
           setBienes(d.bienes ?? [])
           setRealManualPorMes(d.realManualPorMes ?? {})
@@ -726,7 +729,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     setIngresos(d.ingresos ?? 7000000)
     setMeses(d.meses ?? 6)
     setMontos({ ...Object.fromEntries(CATEGORIAS_CONFIG.map((c) => [c.key, c.default])), ...(d.montos ?? {}) })
-    setCuentas(d.cuentas ?? [])
+    setCuentasCargadas(d.cuentas ?? [])
     setDeudas(d.deudas ?? [])
     setBienes(d.bienes ?? [])
     setRealManualPorMes(d.realManualPorMes ?? {})
@@ -786,11 +789,11 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   function handleAgregarCuenta(nombre: string, saldo: number, moneda: Moneda = 'ARS') {
     // La moneda solo se guarda si es dólares: una cuenta en pesos queda exactamente como las que
     // ya existen, sin un campo de más que después haya que explicar.
-    setCuentas((prev) => [...prev, { id: generarId(), nombre, saldo, ...(moneda === 'USD' ? { moneda } : {}) }])
+    setCuentasCargadas((prev) => [...prev, { id: generarId(), nombre, saldo, ...(moneda === 'USD' ? { moneda } : {}) }])
   }
 
   function handleCambiarSaldoCuenta(id: string, saldo: number) {
-    setCuentas((prev) => prev.map((c) => (c.id === id ? { ...c, saldo } : c)))
+    setCuentasCargadas((prev) => prev.map((c) => (c.id === id ? { ...c, saldo } : c)))
   }
 
   function handleEliminarCuenta(id: string) {
@@ -798,7 +801,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     if (movimientosDeLaCuenta.length > 0) {
       setMovimientosTesoreria((prev) => prev.filter((m) => m.cuentaId !== id))
     }
-    setCuentas((prev) => prev.filter((c) => c.id !== id))
+    setCuentasCargadas((prev) => prev.filter((c) => c.id !== id))
   }
 
   /** Ajuste manual del saldo de una cuenta en Tesorería (Full) — a diferencia de
@@ -817,7 +820,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
       ...(concepto ? { concepto } : {}),
       origen: 'manual',
     }
-    setCuentas((prev) => aplicarMovimientoTesoreria(prev, movimiento))
+    setCuentasCargadas((prev) => aplicarMovimientoTesoreria(prev, movimiento))
     setMovimientosTesoreria((prev) => [...prev, movimiento])
   }
 
@@ -832,16 +835,16 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     // Borrar solo la salida dejaría la entrada viva, y eso es plata creada de la nada.
     const aBorrar = patasDeLaTransferencia(movimiento, movimientosTesoreria)
     const ids = new Set(aBorrar.map((m) => m.id))
-    setCuentas((prev) => aBorrar.reduce(revertirMovimientoTesoreria, prev))
+    setCuentasCargadas((prev) => aBorrar.reduce(revertirMovimientoTesoreria, prev))
     setMovimientosTesoreria((prev) => prev.filter((m) => !ids.has(m.id)))
   }
 
   /** Mover plata de una cuenta a otra. No es ingreso ni egreso del negocio: cambia de lugar. */
   function handleTransferir(datos: DatosTransferencia) {
     if (!esFull) return
-    const armada = armarTransferencia(datos, cuentas, generarId)
+    const armada = armarTransferencia(datos, cuentasCargadas, generarId)
     if (!armada) return
-    setCuentas((prev) => armada.movimientos.reduce(aplicarMovimientoTesoreria, prev))
+    setCuentasCargadas((prev) => armada.movimientos.reduce(aplicarMovimientoTesoreria, prev))
     setMovimientosTesoreria((prev) => [...prev, ...armada.movimientos])
   }
 
@@ -889,7 +892,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
       concepto: concepto ?? bancario.descripcion,
       origen: 'manual',
     }
-    setCuentas((prev) => aplicarMovimientoTesoreria(prev, movimiento))
+    setCuentasCargadas((prev) => aplicarMovimientoTesoreria(prev, movimiento))
     setMovimientosTesoreria((prev) => [...prev, movimiento])
     setMovimientosBancarios((prev) =>
       prev.map((b) => (b.id === bancarioId ? { ...b, conciliado: true, movimientoTesoreriaId: movimiento.id } : b)),
@@ -938,7 +941,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   }
 
   /** Vincula de una vez las notas de crédito sueltas. Devuelve cuántas pudo vincular. */
-  /** El extracto imprimible de las cuentas corrientes. Se arma con lo mismo que muestra la
+  /** El extracto imprimible de las cuentasCargadas corrientes. Se arma con lo mismo que muestra la
    * pantalla, para que el total del papel coincida con el de la pantalla. */
   function handleImprimirCuentasCorrientes(lado: 'cobrar' | 'pagar') {
     abrirInformeCuentasCorrientes({
@@ -979,7 +982,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   function revertirMovimientoDirectoDeFactura(facturaId: string) {
     const movimiento = movimientosTesoreria.find((m) => m.origen === 'factura' && m.origenId === facturaId)
     if (!movimiento) return
-    setCuentas((prev) => revertirMovimientoTesoreria(prev, movimiento))
+    setCuentasCargadas((prev) => revertirMovimientoTesoreria(prev, movimiento))
     setMovimientosTesoreria((prev) => prev.filter((m) => m.id !== movimiento.id))
   }
 
@@ -1016,7 +1019,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
       const facturaActualizada = { ...factura, ...cambiosFactura }
       if (facturaActualizada.cumplido && facturaActualizada.medioPago !== 'cheque') {
         const previo = movimientosTesoreria.find((m) => m.origen === 'factura' && m.origenId === id)
-        let cuentasBase = cuentas
+        let cuentasBase = cuentasCargadas
         let movimientosBase = movimientosTesoreria
         if (previo) {
           cuentasBase = revertirMovimientoTesoreria(cuentasBase, previo)
@@ -1032,7 +1035,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           origen: 'factura',
           origenId: id,
         }
-        setCuentas(aplicarMovimientoTesoreria(cuentasBase, nuevo))
+        setCuentasCargadas(aplicarMovimientoTesoreria(cuentasBase, nuevo))
         setMovimientosTesoreria([...movimientosBase, nuevo])
       }
     }
@@ -1090,7 +1093,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
         origen: 'factura',
         origenId: factura.id,
       }
-      setCuentas((prev) => aplicarMovimientoTesoreria(prev, movimiento))
+      setCuentasCargadas((prev) => aplicarMovimientoTesoreria(prev, movimiento))
       setMovimientosTesoreria((prev) => [...prev, movimiento])
     }
   }
@@ -1182,7 +1185,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   function sincronizarTesoreriaCheque(cheque: Cheque) {
     if (!esFull) return
     const anterior = movimientosTesoreria.find((m) => m.origen === 'cheque' && m.origenId === cheque.id)
-    let cuentasBase = cuentas
+    let cuentasBase = cuentasCargadas
     let movimientosBase = movimientosTesoreria
     if (anterior) {
       cuentasBase = revertirMovimientoTesoreria(cuentasBase, anterior)
@@ -1192,7 +1195,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     if (corresponde) {
       // El cheque y la cuenta pueden estar en monedas distintas. El movimiento se registra en la
       // moneda de LA CUENTA: su saldo es una suma, y una suma de dólares con pesos no es nada.
-      const cuentaDestino = cuentas.find((c) => c.id === cheque.cuentaId)
+      const cuentaDestino = cuentasCargadas.find((c) => c.id === cheque.cuentaId)
       const enSuMoneda = cheque.monto - (cheque.estado === 'vendido' ? (cheque.comisionDescuento ?? 0) : 0)
       const monto = montoEnMonedaDe(
         enSuMoneda,
@@ -1216,7 +1219,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
         movimientosBase = [...movimientosBase, nuevo]
       }
     }
-    setCuentas(cuentasBase)
+    setCuentasCargadas(cuentasBase)
     setMovimientosTesoreria(movimientosBase)
   }
 
@@ -1324,7 +1327,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     }
     const movimiento = movimientosTesoreria.find((m) => m.origen === 'cheque' && m.origenId === id)
     if (movimiento) {
-      setCuentas((prev) => revertirMovimientoTesoreria(prev, movimiento))
+      setCuentasCargadas((prev) => revertirMovimientoTesoreria(prev, movimiento))
       setMovimientosTesoreria((prev) => prev.filter((m) => m.id !== movimiento.id))
     }
     setChequesCargados((prev) => prev.filter((c) => c.id !== id))
@@ -1388,7 +1391,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
         origen: 'factura',
         origenId: p.id,
       }))
-      setCuentas((prev) => nuevosMovimientos.reduce((acc, mov) => aplicarMovimientoTesoreria(acc, mov), prev))
+      setCuentasCargadas((prev) => nuevosMovimientos.reduce((acc, mov) => aplicarMovimientoTesoreria(acc, mov), prev))
       setMovimientosTesoreria((prev) => [...prev, ...nuevosMovimientos])
     }
   }
@@ -1409,7 +1412,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     )
     const movimiento = movimientosTesoreria.find((m) => m.origen === 'factura' && m.origenId === id)
     if (movimiento) {
-      setCuentas((prev) => revertirMovimientoTesoreria(prev, movimiento))
+      setCuentasCargadas((prev) => revertirMovimientoTesoreria(prev, movimiento))
       setMovimientosTesoreria((prev) => prev.filter((m) => m.id !== movimiento.id))
     }
   }
@@ -1437,7 +1440,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
         (m) => m.origen === 'anticipo' && m.origenId && idsAnticipos.has(m.origenId),
       )
       if (movimientosDeAnticipos.length > 0) {
-        setCuentas((prev) => movimientosDeAnticipos.reduce((acc, mov) => revertirMovimientoTesoreria(acc, mov), prev))
+        setCuentasCargadas((prev) => movimientosDeAnticipos.reduce((acc, mov) => revertirMovimientoTesoreria(acc, mov), prev))
         setMovimientosTesoreria((prev) => prev.filter((m) => !(m.origen === 'anticipo' && m.origenId && idsAnticipos.has(m.origenId))))
       }
     }
@@ -1490,13 +1493,13 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
       origenId: idOrigenPagoSueldos(mes, concepto),
     }
     setMovimientosTesoreria((prev) => [...prev, movimiento])
-    setCuentas((prev) => aplicarMovimientoTesoreria(prev, movimiento))
+    setCuentasCargadas((prev) => aplicarMovimientoTesoreria(prev, movimiento))
   }
 
   function handleDeshacerPagoSueldos(movimientoId: string) {
     const movimiento = movimientosTesoreria.find((m) => m.id === movimientoId)
     if (!movimiento) return
-    setCuentas((prev) => revertirMovimientoTesoreria(prev, movimiento))
+    setCuentasCargadas((prev) => revertirMovimientoTesoreria(prev, movimiento))
     setMovimientosTesoreria((prev) => prev.filter((m) => m.id !== movimientoId))
   }
 
@@ -1523,7 +1526,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           origen: 'anticipo',
           origenId: anticipoId,
         }
-        setCuentas((prev) => aplicarMovimientoTesoreria(prev, movimiento))
+        setCuentasCargadas((prev) => aplicarMovimientoTesoreria(prev, movimiento))
         setMovimientosTesoreria((prev) => [...prev, movimiento])
       }
     }
@@ -1670,16 +1673,16 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
       esReal: hayDatoReal,
     }
   }, [categorias, facturas, clasificaciones, realManualPorMes, nominaTotal])
-  // TODOS los cálculos de acá para abajo usan las cuentas ya pasadas a pesos. Es la única capa
+  // TODOS los cálculos de acá para abajo usan las cuentasCargadas ya pasadas a pesos. Es la única capa
   // que sabe que existen los dólares: así ninguno de los cincuenta cálculos del sistema tuvo que
   // aprender a manejar dos monedas, que es donde se mezclan sin que nadie se dé cuenta. Las
-  // pantallas donde se carga y se corrige siguen recibiendo `cuentas`, en su moneda.
-  // OJO: `cuentas` son las CRUDAS, cada una en su moneda — a diferencia de facturas, cheques y
+  // pantallas donde se carga y se corrige siguen recibiendo `cuentasCargadas`, en su moneda.
+  // OJO: `cuentasCargadas` son las CRUDAS, cada una en su moneda — a diferencia de facturas, cheques y
   // pagos, cuyos nombres ya apuntan a lo convertido. Para mostrar y editar una cuenta van las
   // crudas; para cualquier SUMA que mezcle monedas van estas de acá.
   const cuentasConvertidas = useMemo(
-    () => cuentasEnPesos(cuentas, estadoDolar.actual),
-    [cuentas, estadoDolar.actual],
+    () => cuentasEnPesos(cuentasCargadas, estadoDolar.actual),
+    [cuentasCargadas, estadoDolar.actual],
   )
   const saldoInicial = calcularSaldoTotalBancos(cuentasConvertidas)
 
@@ -1689,7 +1692,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   // En el Dashboard y en la proyección el número salía mal y callado, que es la peor combinación:
   // una caja que parece mil veces más chica se lee como "no me toma los dólares".
   const sinCotizacion =
-    faltaCotizacion(cuentas, estadoDolar.actual) ||
+    faltaCotizacion(cuentasCargadas, estadoDolar.actual) ||
     faltaCotizacionEnComprobantes(facturasCargadas, chequesCargados, estadoDolar.actual)
   const deudaTotal = calcularDeudaTotal(deudas)
   const cuotaDeudaTotal = calcularCuotaDeudaTotal(deudas)
@@ -1791,7 +1794,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   const rankingProveedores = useMemo(() => calcularRanking(facturas, 'recibida'), [facturas])
   const margenTotal = useMemo(() => calcularMargenBrutoTotal(facturas), [facturas])
   const aging = useMemo(() => calcularAgingCuentas(facturas, pagos), [facturas, pagos])
-  // Los nombres que el chat puede reconocer. Salen de lo ya cargado —cuentas corrientes y
+  // Los nombres que el chat puede reconocer. Salen de lo ya cargado —cuentasCargadas corrientes y
   // comprobantes— porque el chat no inventa contrapartes: si el nombre no existe, lo trata como un
   // movimiento de caja y lo dice.
   const contrapartesParaChat = useMemo(() => {
@@ -2012,7 +2015,9 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   function handleDescargarPdf() {
     abrirInformeFinanciero({
       nombreNegocio,
-      cuentas,
+      // Convertidas: el informe suma los saldos y declara una posición neta. Con una cuenta en
+      // dólares cruda, el total no coincidiría ni con sus propios renglones.
+      cuentas: cuentasConvertidas,
       deudas,
       saldoInicial,
       ingresos: ingresosEfectivos,
@@ -2053,7 +2058,8 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
       cuentaCorrienteCobrar,
       cuentaCorrientePagar,
       cheques,
-      cuentas,
+      // Convertidas: la hoja "Resumen de cuentas" totaliza los saldos.
+      cuentas: cuentasConvertidas,
       movimientosTesoreria,
     })
   }
@@ -2163,7 +2169,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           onCambiarFactura={esPremium ? handleCambiarFactura : undefined}
           cheques={esFull ? cheques : undefined}
           onCambiarEstadoCheque={esFull ? handleCambiarEstadoCheque : undefined}
-          // Convertidas, no las crudas: esta pantalla SUMA las cuentas para la posición
+          // Convertidas, no las crudas: esta pantalla SUMA las cuentasCargadas para la posición
           // financiera de la semana, así que una caja en dólares sin convertir entraba por su
           // número —un dólar contado como un peso— y la semana arrancaba de una caja que no era.
           // El selector de cuenta que hay más adentro sólo muestra el nombre, así que no se
@@ -2211,7 +2217,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
             onCambiarObjetivoDePlazo={handleCambiarObjetivoDePlazo}
             busquedaInicial={busquedaComprobantes}
             pagos={pagos}
-            cuentas={esFull ? cuentas : undefined}
+            cuentas={esFull ? cuentasCargadas : undefined}
             cuentaPorFactura={cuentasDeFacturas}
             sectores={sectores}
             productos={productos}
@@ -2243,7 +2249,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
             cuentasCobrar={cuentaCorrienteCobrar}
             cuentasPagar={cuentaCorrientePagar}
             pagos={pagos}
-            cuentasBancarias={cuentas}
+            cuentasBancarias={cuentasCargadas}
             onImprimir={handleImprimirCuentasCorrientes}
             onAplicarPago={handleAplicarPagoCuenta}
             onEliminarPago={handleEliminarPago}
@@ -2267,7 +2273,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
             sectores={sectores}
             contrapartesClientes={contrapartesClientes}
             contrapartesProveedores={contrapartesProveedores}
-            cuentasBancarias={cuentas}
+            cuentasBancarias={cuentasCargadas}
             onAgregar={handleAgregarRemito}
             onRegistrarAnticipo={handleRegistrarAnticipo}
             onVincularFactura={handleVincularRemitoAFactura}
@@ -2321,7 +2327,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           <Sueldos
             empleados={empleados}
             sectores={sectores}
-            cuentas={cuentas}
+            cuentas={cuentasCargadas}
             movimientosTesoreria={movimientosTesoreria}
             onAgregar={handleAgregarEmpleado}
             onActualizar={handleActualizarEmpleado}
@@ -2340,7 +2346,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           descripcion="Vendé en el mostrador con lector de código de barras: pasás los productos, la lista se arma sola y al cobrar queda el comprobante hecho, con el stock descontado y la plata en Tesorería."
           onQuieroPremium={abrirPlanes}
         >
-          <PuntoDeVenta productos={productos} cuentas={cuentas} onCobrar={handleCobrarEnMostrador} />
+          <PuntoDeVenta productos={productos} cuentas={cuentasCargadas} onCobrar={handleCobrarEnMostrador} />
         </PremiumLock>
       )}
 
@@ -2374,7 +2380,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           onQuieroPremium={abrirPlanes}
         >
           <Tesoreria
-            cuentas={cuentas}
+            cuentas={cuentasCargadas}
             movimientos={movimientosTesoreria}
             movimientosBancarios={movimientosBancarios}
             onAgregarCuenta={handleAgregarCuenta}
@@ -2414,7 +2420,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           activo={esFull}
           nivelRequerido="full"
           titulo="Cheques"
-          descripcion="Gestioná los cheques de terceros que recibís y los propios que emitís, para ir armando junto con tus cuentas bancarias un balance contable a fin de año."
+          descripcion="Gestioná los cheques de terceros que recibís y los propios que emitís, para ir armando junto con tus cuentasCargadas bancarias un balance contable a fin de año."
           onQuieroPremium={abrirPlanes}
         >
           {/* Todo crudo, en su moneda: esta pantalla es donde se carga y se corrige, y el endoso
@@ -2425,7 +2431,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
             pagos={pagosCargados}
             onCambiarFacturasEndosadas={handleCambiarFacturasEndosadas}
             onCambiarTipoCambioEndoso={handleCambiarTipoCambioEndoso}
-            cuentas={cuentas}
+            cuentas={cuentasCargadas}
             onAgregar={handleAgregarCheque}
             onCambiarEstado={handleCambiarEstadoCheque}
             onCambiarCuenta={handleCambiarCuentaCheque}
@@ -2567,7 +2573,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
               </Card>
             ) : (
               <CuentasBancarias
-                cuentas={cuentas}
+                cuentas={cuentasCargadas}
                 cotizacion={estadoDolar.actual}
                 onAgregar={handleAgregarCuenta}
                 onCambiarSaldo={handleCambiarSaldoCuenta}
@@ -2835,7 +2841,14 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           no hay nada — que es la verdad, no un número inventado. */}
       {user && nubeLista && (
         <ChatRapido
-          datos={{ cobrar: cuentaCorrienteCobrar, pagar: cuentaCorrientePagar, cuentas, cheques, hoyISO: hoyISO() }}
+          datos={{
+            cobrar: cuentaCorrienteCobrar,
+            pagar: cuentaCorrientePagar,
+            // Convertidas: "cuánto hay en caja" suma todas las cuentas en un solo número.
+            cuentas: cuentasConvertidas,
+            cheques,
+            hoyISO: hoyISO(),
+          }}
           clientes={contrapartesParaChat.clientes}
           proveedores={contrapartesParaChat.proveedores}
           formato={formatoMoneda}
