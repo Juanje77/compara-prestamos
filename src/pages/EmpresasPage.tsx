@@ -1674,6 +1674,9 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   // que sabe que existen los dólares: así ninguno de los cincuenta cálculos del sistema tuvo que
   // aprender a manejar dos monedas, que es donde se mezclan sin que nadie se dé cuenta. Las
   // pantallas donde se carga y se corrige siguen recibiendo `cuentas`, en su moneda.
+  // OJO: `cuentas` son las CRUDAS, cada una en su moneda — a diferencia de facturas, cheques y
+  // pagos, cuyos nombres ya apuntan a lo convertido. Para mostrar y editar una cuenta van las
+  // crudas; para cualquier SUMA que mezcle monedas van estas de acá.
   const cuentasConvertidas = useMemo(
     () => cuentasEnPesos(cuentas, estadoDolar.actual),
     [cuentas, estadoDolar.actual],
@@ -2160,7 +2163,12 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           onCambiarFactura={esPremium ? handleCambiarFactura : undefined}
           cheques={esFull ? cheques : undefined}
           onCambiarEstadoCheque={esFull ? handleCambiarEstadoCheque : undefined}
-          cuentas={esFull ? cuentas : undefined}
+          // Convertidas, no las crudas: esta pantalla SUMA las cuentas para la posición
+          // financiera de la semana, así que una caja en dólares sin convertir entraba por su
+          // número —un dólar contado como un peso— y la semana arrancaba de una caja que no era.
+          // El selector de cuenta que hay más adentro sólo muestra el nombre, así que no se
+          // entera del cambio.
+          cuentas={esFull ? cuentasConvertidas : undefined}
           pagosSueldos={esFull ? pagosSueldosMesActual : undefined}
           pagosDeFacturas={pagos}
           onIrAlOrigen={irAlOrigen}
