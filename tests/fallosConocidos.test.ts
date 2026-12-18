@@ -1,0 +1,148 @@
+// Los fallos que YA pasaron en producción, convertidos en tests.
+//
+// Por qué este archivo existe aparte: el día que la app dejó de guardar había 826 tests en verde.
+// Ninguno falló, porque todos prueban funciones puras y el error estaba en el CABLEADO — qué le
+// pasa cada pantalla a cuál, qué nombre tiene el dato que se guarda, de dónde sale la copia de
+// seguridad. Esa capa no se puede probar llamando a una función.
+//
+// Así que acá se lee el código como texto y se verifica que las decisiones que costaron caro
+// sigan tomadas. Es menos elegante que un test normal y se rompe si alguien reacomoda el archivo,
+// pero cuando falla el mensaje cuenta qué pasó la vez que esto estuvo mal, que es justamente lo
+// que un comentario no alcanza a frenar.
+//
+// Lo que esto NO cubre, y hay que decirlo: nada de lo que pasa contra Firestore de verdad. Para
+// eso hace falta el emulador, y es la deuda más grande que queda.
+
+import { describe, expect, it } from 'vitest'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+
+// Vive en tests/ y no en src/ por una razón concreta: necesita leer archivos del disco, y el
+// tsconfig de la app no tiene —ni debe tener— las APIs de Node, para que el código del navegador
+// no pueda usarlas por error. Leerlos con el lector de Vite tampoco sirve: el plugin de Tailwind
+// procesa index.css y devuelve vacío, así que los tokens de color no se podrían verificar.
+
+function archivosDe(dir: string, extensiones: string[]): string[] {
+  const salida: string[] = []
+  for (const entrada of readdirSync(dir)) {
+    const ruta = join(dir, entrada)
+    if (statSync(ruta).isDirectory()) salida.push(...archivosDe(ruta, extensiones))
+    else if (extensiones.some((e) => entrada.endsWith(e))) salida.push(ruta)
+  }
+  return salida
+}
+
+const FUENTES = new Map(
+  archivosDe('src', ['.tsx', '.ts'])
+    .filter((a) => !a.endsWith('.test.ts') && !a.endsWith('.test.tsx'))
+    .map((a) => [a, readFileSync(a, 'utf8')] as const),
+)
+
+const empresasPage = readFileSync('src/pages/EmpresasPage.tsx', 'utf8')
+
+// ---------------------------------------------------------------------------
+// Colores inventados — "no se ve el botón" y "el panel está transparente"
+// ---------------------------------------------------------------------------
+
+describe('los colores que usa el código existen', () => {
+  it('ningún var(--token) sin color de respaldo apunta a un token que no está definido', () => {
+    const css = readFileSync('src/index.css', 'utf8')
+    const definidos = new Set([...css.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]))
+
+    const usados = new Map<string, string>()
+    for (const [archivo, texto] of FUENTES) {
+      // Sólo los que NO traen alternativa: `var(--x, #fff)` funciona aunque --x no exista.
+      for (const m of texto.matchAll(/var\((--[a-z0-9-]+)\s*\)/g)) {
+        if (!definidos.has(m[1])) usados.set(m[1], archivo)
+      }
+    }
+
+    // Dos veces pasó: var(--surface-0) dejó un panel transparente con el dashboard leyéndose por
+    // debajo, y var(--accent) dejó un botón blanco sobre fondo blanco, invisible en tema claro.
+    // Un color inválido el navegador lo descarta en silencio: no hay error, sólo algo que no se ve.
+    expect([...usados.entries()].map(([t, a]) => `${t} en ${a}`)).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Monedas — "no me toma la caja en dólares"
+// ---------------------------------------------------------------------------
+
+describe('pesos y dólares no se mezclan', () => {
+  it('lo que se guarda son las cuentas CRUDAS, en la moneda de cada una', () => {
+    // Guardar las convertidas escribiría pesos adentro de un campo que dice dólares: el dato
+    // quedaría destruido, y encima distinto según la cotización del día en que tocó guardar.
+    expect(empresasPage).toContain('cuentas: cuentasCargadas')
+  })
+
+  it('el campo guardado sigue llamándose `cuentas`', () => {
+    // Renombrarlo cambiaría el nombre del dato en Firestore y dejaría de encontrar lo que ya está
+    // escrito en todas las cuentas de todos los clientes.
+    expect(empresasPage).toMatch(/cuentas:\s*cuentasCargadas/)
+    expect(empresasPage).not.toMatch(/cuentasCargadas:\s*cuentas/)
+  })
+
+  it('ya no existe el nombre ambiguo `cuentas`, que era la trampa', () => {
+    // Mientras el nombre corto fueron las crudas, Cobranzas y pagos, el informe financiero y el
+    // Excel del contador sumaron dólares como si fueran pesos, los tres sin que nadie lo notara.
+    expect(empresasPage).not.toMatch(/=\{cuentas\}/)
+    expect(empresasPage).not.toMatch(/\(cuentas[,)]/)
+  })
+
+  it('Cobranzas y pagos recibe las convertidas, porque suma la caja', () => {
+    const bloque = empresasPage.slice(empresasPage.indexOf('<CobranzasPagosSemanal'))
+    expect(bloque.slice(0, 1200)).toContain('cuentasConvertidas')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Copias de seguridad — "restauré y no volvieron mis datos"
+// ---------------------------------------------------------------------------
+
+describe('la copia de seguridad sirve para lo que existe', () => {
+  it('copia lo que está en pantalla, no lo que trajo la nube', () => {
+    // Salía del documento del servidor, así que si algo no llegaba a guardarse tampoco estaba en
+    // la copia: era fiel a un estado que ya venía incompleto. Un cliente restauró y no recuperó
+    // nada. Una copia que sale del servidor no sirve justo cuando más se la necesita.
+    // Se mira de dónde SALE el dato, no cómo se llama la variable: la primera versión de este
+    // test comprobaba que la llamada usara `paraGuardar`, y seguía pasando con
+    // `const paraGuardar = d` — o sea, con el bug entero puesto de nuevo.
+    expect(empresasPage).toMatch(/const paraGuardar = negocioEnPantalla\.current \?\? d/)
+    const llamada = empresasPage.slice(
+      empresasPage.indexOf('guardarBackupAutomaticoSiHaceFalta(uidDatos'),
+    )
+    expect(llamada.slice(0, 120)).toContain('paraGuardar')
+  })
+
+  it('nunca pisa una copia buena con una vacía', () => {
+    expect(empresasPage).toMatch(/if \(!negocioDataTieneCarga\(paraGuardar\)\) return/)
+  })
+
+  it('no se dispara durante el arranque, que hacía que abrir se sintiera lentísimo', () => {
+    // Es el negocio entero en un documento —hasta un mega— subiéndose mientras la app carga.
+    expect(empresasPage).toContain('ESPERA_BACKUP_MS')
+    expect(empresasPage).toMatch(/relojBackup\.current = setTimeout/)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Guardado — "cargué, actualicé y perdí todo"
+// ---------------------------------------------------------------------------
+
+describe('el guardado no espera cuando no puede esperar', () => {
+  it('agregar o borrar un registro sale sin demora', () => {
+    expect(empresasPage).toMatch(/esCambioUrgente\(conteoPrevio\.current, conteo\)/)
+    expect(empresasPage).toMatch(/urgente \? 0 : ESPERA_GUARDADO_MS/)
+  })
+
+  it('sigue habiendo una espera para lo que se escribe a mano', () => {
+    // Sin espera, cada tecla dispararía una escritura del bloque entero —casi un mega— y
+    // Firestore encola lo que pasa de una escritura por segundo sobre el mismo documento.
+    expect(empresasPage).toMatch(/ESPERA_GUARDADO_MS = \d+/)
+  })
+
+  it('el envío se dispara también al irse de la página', () => {
+    expect(empresasPage).toContain("window.addEventListener('pagehide'")
+    expect(empresasPage).toContain("document.addEventListener('visibilitychange'")
+  })
+})
