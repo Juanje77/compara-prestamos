@@ -174,6 +174,7 @@ import {
 } from '../lib/userSync'
 import type { FalloBackup } from '../lib/falloBackup'
 import { avisoDeEspacio } from '../lib/tamanoDatos'
+import { contarRegistros, esCambioUrgente } from '../lib/urgenciaDeGuardado'
 import { useEsperaLarga } from '../lib/esperaLarga'
 import { numeroComprobanteFormateado } from '../lib/facturacionElectronica'
 import { useAuth } from '../lib/AuthContext'
@@ -300,6 +301,10 @@ function EsperandoDatos() {
  * "después de que la app terminó de abrir". Subir el negocio entero en pleno arranque es lo que
  * hacía que actualizar se sintiera lentísimo. */
 const ESPERA_BACKUP_MS = 20_000
+
+/** Cuánto espera un cambio que NO agrega ni borra registros —corregir un importe, por ejemplo—
+ * antes de salir a la nube. Lo que sí agrega o borra no espera nada. */
+const ESPERA_GUARDADO_MS = 800
 
 export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props) {
   const { user } = useAuth()
@@ -547,6 +552,16 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   const cargaNubeHecha = useRef(false)
   /** El reloj del backup diferido, para cancelarlo si la pantalla se va antes de que dispare. */
   const relojBackup = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** Cuántos registros había en el guardado anterior — ver urgenciaDeGuardado. */
+  const conteoPrevio = useRef<number | null>(null)
+  /** Lo que hay en pantalla AHORA. El backup copia esto, no lo que trajo la nube: una copia de
+   * seguridad que sale del servidor no sirve justo cuando más se la necesita, porque si algo no
+   * llegó a guardarse tampoco está en la copia. Fue lo que pasó cuando un cliente restauró y no
+   * recuperó nada. */
+  const negocioEnPantalla = useRef<NegocioData | null>(null)
+  useEffect(() => {
+    negocioEnPantalla.current = negocioDataActual
+  }, [negocioDataActual])
 
   // Historial de backups automáticos diarios — ver guardarBackupAutomaticoSiHaceFalta en
   // userSync.ts. Llega junto con el resto de los datos del usuario, así que se actualiza solo con
@@ -643,9 +658,15 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
             // Si la pestaña está escondida, el navegador frena las subidas igual: se deja para
             // el próximo arranque en vez de encolar algo que no va a salir.
             if (document.visibilityState === 'hidden') return
+            // Lo que está en pantalla, no lo que trajo la nube. Si algo no llegó a guardarse, la
+            // copia tiene que tenerlo igual: para eso existe.
+            const paraGuardar = negocioEnPantalla.current ?? d
+            // Nunca pisar una copia buena con uno vacío. Si la pantalla todavía no tiene nada
+            // cargado, no hay nada que respaldar y se deja para el próximo arranque.
+            if (!negocioDataTieneCarga(paraGuardar)) return
             // Un backup que falla por el tope de tamaño deja la cuenta sin copias, y eso hay que
             // decirlo. Sin conexión no avisa: se reintenta solo en la próxima sesión.
-            guardarBackupAutomaticoSiHaceFalta(uidDatos!, d, indice).then((fallo) =>
+            guardarBackupAutomaticoSiHaceFalta(uidDatos!, paraGuardar, indice).then((fallo) =>
               setFalloBackup(fallo?.avisar ? fallo : null),
             )
           }, ESPERA_BACKUP_MS)
@@ -697,7 +718,13 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
         })
     }
 
-    const timeout = setTimeout(enviarAhora, 800)
+    // Agregar o borrar algo sale YA. Corregir un valor espera, porque cada escritura manda el
+    // bloque entero y sin espera sería una escritura de casi un mega por tecla — ver
+    // urgenciaDeGuardado.ts.
+    const conteo = contarRegistros(negocioData as unknown as Record<string, unknown>)
+    const urgente = esCambioUrgente(conteoPrevio.current, conteo)
+    conteoPrevio.current = conteo
+    const timeout = setTimeout(enviarAhora, urgente ? 0 : ESPERA_GUARDADO_MS)
     function alEsconderse() {
       if (document.visibilityState === 'hidden') enviarAhora()
     }
