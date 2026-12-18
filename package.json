@@ -14,7 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:api": "vitest run src/lib/facturacionElectronica.api.test.ts",
-    "test:emulador": "firebase emulators:exec --only firestore --project demo-test 'FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 vitest run src/lib/userSync.emulador.test.ts'"
+    "test:emulador": "firebase emulators:exec --only firestore --project demo-test 'FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 vitest run src/lib/userSync.emulador.test.ts tests/reglasFirestore.emulador.test.ts'"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
