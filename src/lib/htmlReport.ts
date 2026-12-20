@@ -368,15 +368,38 @@ function encabezadoDocumento(titulo: string, subtitulo: string): string {
   `
 }
 
-/** Abre el documento en una pestaña nueva vía un Blob URL — el usuario lo imprime a PDF desde ahí
- * con el diálogo nativo del navegador (no requiere ninguna librería de generación de PDF). */
-function abrirDocumentoHtml(html: string) {
+/**
+ * Entrega el informe. Primero intenta abrirlo en una pestaña, que es lo cómodo: desde ahí se
+ * imprime a PDF con el diálogo del navegador, sin librería de por medio.
+ *
+ * Si el navegador no deja abrirla, NO se muestra un cartel y se abandona: se descarga el archivo.
+ * Una descarga no la bloquea nadie. La versión anterior terminaba en "permití los pop-ups e
+ * intentá de nuevo", y hay casos —una extensión, la app instalada como aplicación de escritorio—
+ * donde eso no alcanza y la persona se queda sin su informe sin forma de salir. Un informe que
+ * depende de un permiso del navegador es un informe que a algún cliente no le va a salir nunca.
+ */
+function abrirDocumentoHtml(html: string, nombreArchivo = 'informe') {
   const blob = new Blob([html], { type: 'text/html' })
   const url = URL.createObjectURL(blob)
-  const ventana = window.open(url, '_blank')
-  if (!ventana) {
-    window.alert('El navegador bloqueó la ventana del informe. Permití los pop-ups para este sitio e intentá de nuevo.')
+
+  let ventana: Window | null = null
+  try {
+    ventana = window.open(url, '_blank')
+  } catch {
+    // Algunos navegadores tiran en vez de devolver null. Da igual: se descarga.
+    ventana = null
   }
+
+  if (!ventana) {
+    const enlace = document.createElement('a')
+    enlace.href = url
+    enlace.download = `${nombreArchivo}-${new Date().toISOString().slice(0, 10)}.html`
+    document.body.appendChild(enlace)
+    enlace.click()
+    enlace.remove()
+  }
+
+  // Se libera tarde: la pestaña o la descarga todavía están leyendo de esta URL.
   setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
@@ -552,7 +575,7 @@ export function abrirInformeFinanciero(datos: InformeFinancieroData) {
     ${proyeccionSeccion}
   `
 
-  abrirDocumentoHtml(documentoBase('Informe Financiero', tituloNegocio, cuerpo))
+  abrirDocumentoHtml(documentoBase('Informe Financiero', tituloNegocio, cuerpo), 'informe-financiero')
 }
 
 // ---------------------------------------------------------------------------
@@ -577,7 +600,7 @@ export function abrirInformeSaludFinanciera(datos: InformeSaludFinancieraData) {
       ${encabezadoDocumento(`Informe de Salud Financiera — ${tituloNegocio}`, 'A partir de tus facturas, notas de crédito y notas de débito')}
       <p style="color:${COLOR.textoMuted}">Todavía no se importaron ni cargaron comprobantes.</p>
     `
-    abrirDocumentoHtml(documentoBase('Informe de Salud Financiera', tituloNegocio, cuerpo))
+    abrirDocumentoHtml(documentoBase('Informe de Salud Financiera', tituloNegocio, cuerpo), 'salud-financiera')
     return
   }
 
@@ -671,7 +694,7 @@ export function abrirInformeSaludFinanciera(datos: InformeSaludFinancieraData) {
     ${rankings}
   `
 
-  abrirDocumentoHtml(documentoBase('Informe de Salud Financiera', tituloNegocio, cuerpo))
+  abrirDocumentoHtml(documentoBase('Informe de Salud Financiera', tituloNegocio, cuerpo), 'salud-financiera')
 }
 
 // ---------------------------------------------------------------------------
@@ -714,6 +737,7 @@ export function abrirInformeCuentasCorrientes({ nombreNegocio, lado, extractos }
          <p style="color:${COLOR.textoSecundario}">No hay saldos pendientes.</p>`,
         PIE_EXTRACTO,
       ),
+      'cuentas-corrientes',
     )
     return
   }
@@ -803,6 +827,7 @@ export function abrirInformeCuentasCorrientes({ nombreNegocio, lado, extractos }
       `${encabezadoDocumento(`${titulo} — ${tituloNegocio}`, subtitulo)}${resumen}${detalle}`,
       PIE_EXTRACTO,
     ),
+    'cuentas-corrientes',
   )
 }
 
@@ -1003,5 +1028,5 @@ export function abrirInformeCobranzasPagos({
     ${sinNada}
   `
   const pie = esTodo ? PIE_SEMANAL : lado === 'cobros' ? PIE_COBRANZA : PIE_PAGOS
-  abrirDocumentoHtml(documentoBase(titulo, tituloNegocio, cuerpo, pie))
+  abrirDocumentoHtml(documentoBase(titulo, tituloNegocio, cuerpo, pie), 'cobranzas-y-pagos')
 }
