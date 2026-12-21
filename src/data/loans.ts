@@ -1,5 +1,5 @@
 // Datos de referencia de líneas de préstamos de bancos argentinos.
-// Actualizado: septiembre 2026. Fuentes citadas en `fuente`: se prioriza el sitio
+// Actualizado: 21 de diciembre de 2026. Fuentes citadas en `fuente`: se prioriza el sitio
 // oficial de cada banco cuando publica sus tasas vigentes; si no se encontró un
 // dato oficial claro, se cita prensa especializada o se deja como estimación
 // orientativa (marcado `verificado: false`).
@@ -42,16 +42,16 @@ export const PRESTAMOS_PERSONALES: LoanOffer[] = [
     id: 'nacion-personal',
     banco: 'Banco Nación',
     tipo: 'personal',
-    tna: 53,
-    cft: 95,
+    tna: 54,
+    cft: 88.94,
     montoMin: 100000,
     montoMax: 100000000,
     plazoMinMeses: 6,
-    plazoMaxMeses: 60,
+    plazoMaxMeses: 72,
     requisitos: 'Requiere acreditación de haberes en el banco para la mejor tasa. Solo empleados en relación de dependencia con cuenta sueldo en el BNA (con recibo de sueldo); monotributistas/autónomos ven la línea específica de abajo.',
     sitioWeb: 'https://www.bna.com.ar',
     verificado: true,
-    fuente: 'Infobae / Segundo Enfoque, may-jul 2026',
+    fuente: 'Sitio oficial BNA (Nación Sueldos: TNA 54%, TEA 69,59%, CFT TEA 88,94%) + iProfesional, nov 2026 + Diario Mendoza, dic 2026',
     segmentos: ['empleado'],
   },
   {
@@ -275,16 +275,16 @@ export const PRESTAMOS_PRENDARIOS: LoanOffer[] = [
     id: 'nacion-prendario',
     banco: 'Banco Nación',
     tipo: 'prendario',
-    tna: 50,
-    cft: 80.44,
+    tna: 25,
+    cft: 55.4,
     montoMin: 500000,
     montoMax: 100000000,
     plazoMinMeses: 12,
     plazoMaxMeses: 72,
-    requisitos: 'Línea "+Autos": financia 0km y usados de hasta 10 años, a sola firma (sin garantía prendaria ni pagaré). TEA 63,21%. Existe otra opción con TNA fija 38% (CFT cercano a 57%) según antigüedad del vehículo y perfil.',
+    requisitos: 'Línea "+Autos": financia hasta el 100% de 0km y usados de hasta 10 años, a sola firma (sin garantía prendaria ni pagaré), hasta $50 millones. La TNA fija 25% requiere cobrar sueldo o jubilación en el BNA, tener tarjeta de crédito del banco y contratar el seguro del auto con el BNA (CFT TEA 55,40% en ejemplo oficial de $20M a 60 meses). Quien no cumpla esas condiciones accede a la tasa general de 46% TNA fija.',
     sitioWeb: 'https://www.bna.com.ar',
     verificado: true,
-    fuente: 'Río Negro / El Orden de Pringles / El Diario 24, oct-nov 2025 y actualizaciones 2026',
+    fuente: 'Sitio oficial BNA (bna.com.ar/home/masautos, operaciones desde 26/10/2026) + Infobae, 05/11/2026',
   },
   {
     id: 'santander-prendario',
@@ -545,8 +545,8 @@ export const PRESTAMOS_JUBILADOS: LoanOffer[] = [
     id: 'nacion-jubilados',
     banco: 'Banco Nación (Jubilados)',
     tipo: 'jubilados',
-    tna: 56,
-    cft: 92,
+    tna: 54,
+    cft: 88.94,
     montoMin: 100000,
     montoMax: 50000000,
     plazoMinMeses: 6,
@@ -554,7 +554,7 @@ export const PRESTAMOS_JUBILADOS: LoanOffer[] = [
     requisitos: 'Para jubilados y pensionados de ANSES que cobran por Banco Nación. Descuento directo del haber.',
     sitioWeb: 'https://www.bna.com.ar',
     verificado: true,
-    fuente: 'LMNeuquén / Plan Gobierno, jun 2026',
+    fuente: 'La Gaceta, dic 2026 (Nación Previsional: TNA 54%, TEA 69,65%, CFT TEA 88,94%)',
   },
   {
     id: 'provincia-jubilados',
