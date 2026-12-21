@@ -378,29 +378,106 @@ function encabezadoDocumento(titulo: string, subtitulo: string): string {
  * donde eso no alcanza y la persona se queda sin su informe sin forma de salir. Un informe que
  * depende de un permiso del navegador es un informe que a algún cliente no le va a salir nunca.
  */
-function abrirDocumentoHtml(html: string, nombreArchivo = 'informe') {
-  const blob = new Blob([html], { type: 'text/html' })
-  const url = URL.createObjectURL(blob)
-
+/**
+ * Abre una pestaña vacía y le escribe el documento.
+ *
+ * No se navega a un blob: la pestaña se abre en blanco y recién después se la llena. Navegar a
+ * una URL blob: es lo que varios navegadores rechazan —y la app instalada como aplicación es el
+ * caso más habitual—, mientras que abrir en blanco y escribir casi siempre pasa.
+ */
+function escribirEnVentanaNueva(html: string): boolean {
   let ventana: Window | null = null
   try {
-    ventana = window.open(url, '_blank')
+    ventana = window.open('', '_blank')
   } catch {
-    // Algunos navegadores tiran en vez de devolver null. Da igual: se descarga.
-    ventana = null
+    // Algunos navegadores tiran en vez de devolver null.
+    return false
   }
+  if (!ventana) return false
 
-  if (!ventana) {
-    const enlace = document.createElement('a')
-    enlace.href = url
-    enlace.download = `${nombreArchivo}-${new Date().toISOString().slice(0, 10)}.html`
-    document.body.appendChild(enlace)
-    enlace.click()
-    enlace.remove()
+  try {
+    ventana.document.open()
+    ventana.document.write(html)
+    ventana.document.close()
+    return true
+  } catch {
+    // Se abrió pero no se la pudo escribir: se cierra para no dejar una pestaña en blanco.
+    try {
+      ventana.close()
+    } catch {
+      // Si tampoco se deja cerrar, no hay nada más que hacer.
+    }
+    return false
   }
+}
 
-  // Se libera tarde: la pestaña o la descarga todavía están leyendo de esta URL.
+/**
+ * Arma el documento en un marco oculto de esta misma página y abre el diálogo de impresión.
+ *
+ * Es el camino para cuando el navegador niega la ventana nueva. El informe se imprime o se
+ * guarda como PDF igual que desde una pestaña, sin que haga falta abrir ninguna: lo que se
+ * quería era el PDF, no la ventana. El estilo del informe esconde la barra de botones al
+ * imprimir, así que sale la hoja limpia.
+ *
+ * Se imprime en el acto y no después de un setTimeout: el documento se maqueta apenas se cierra
+ * la escritura, y llamar a print() dentro del click conserva el gesto del usuario.
+ */
+function imprimirEnMarcoOculto(html: string): boolean {
+  let marco: HTMLIFrameElement | null = null
+  try {
+    marco = document.createElement('iframe')
+    marco.setAttribute('aria-hidden', 'true')
+    marco.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'
+    document.body.appendChild(marco)
+
+    const ventana = marco.contentWindow
+    if (!ventana) {
+      marco.remove()
+      return false
+    }
+
+    ventana.document.open()
+    ventana.document.write(html)
+    ventana.document.close()
+
+    // El marco tiene que seguir en la página mientras dura el diálogo: si se lo saca antes, se
+    // imprime una hoja vacía. El temporizador es por si el diálogo se cierra sin avisar.
+    const quitar = () => marco?.remove()
+    ventana.addEventListener('afterprint', quitar, { once: true })
+    setTimeout(quitar, 120_000)
+
+    ventana.focus()
+    ventana.print()
+    return true
+  } catch {
+    marco?.remove()
+    return false
+  }
+}
+
+/** El último recurso: el archivo al disco. Al menos el informe no se pierde. */
+function descargarDocumentoHtml(html: string, nombreArchivo: string) {
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
+  const enlace = document.createElement('a')
+  enlace.href = url
+  enlace.download = `${nombreArchivo}-${new Date().toISOString().slice(0, 10)}.html`
+  document.body.appendChild(enlace)
+  enlace.click()
+  enlace.remove()
+  // Se libera tarde: la descarga todavía está leyendo de esta URL.
   setTimeout(() => URL.revokeObjectURL(url), 60000)
+}
+
+/**
+ * Muestra un informe para leer, imprimir o guardar como PDF.
+ *
+ * Tres caminos en orden, porque el primero no siempre está disponible y quedarse en el último
+ * es peor que inútil: un .html en la carpeta de descargas no es el PDF que se fue a buscar.
+ */
+function abrirDocumentoHtml(html: string, nombreArchivo = 'informe') {
+  if (escribirEnVentanaNueva(html)) return
+  if (imprimirEnMarcoOculto(html)) return
+  descargarDocumentoHtml(html, nombreArchivo)
 }
 
 // ---------------------------------------------------------------------------

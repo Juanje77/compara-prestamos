@@ -175,3 +175,30 @@ describe('el piso de la semana cae en el día correcto', () => {
     expect(semanas).toMatch(/totalesPorSemana\[i\]\.saldoAcumulado = acumulado/)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Informes — "me bloquea para generar los PDF" / "se descarga, no lo abre"
+// ---------------------------------------------------------------------------
+
+describe('el informe llega aunque el navegador niegue la ventana', () => {
+  const informe = readFileSync('src/lib/htmlReport.ts', 'utf8')
+
+  it('la pestaña se abre en blanco y recién después se la escribe', () => {
+    // Navegar a una URL blob: es justamente lo que el navegador rechazaba. Abrir en blanco y
+    // escribir el documento es lo que casi siempre pasa, sobre todo con la app instalada.
+    expect(informe).toMatch(/window\.open\('', '_blank'\)/)
+    expect(informe).not.toMatch(/window\.open\(url/)
+  })
+
+  it('si no hay ventana, se imprime desde un marco oculto antes de rendirse', () => {
+    // Descargar un .html a la carpeta de descargas no es el PDF que se fue a buscar: queda
+    // como último recurso, después de intentar el diálogo de impresión.
+    expect(informe).toMatch(/function imprimirEnMarcoOculto/)
+    expect(informe).toMatch(/if \(escribirEnVentanaNueva\(html\)\) return\s*\n\s*if \(imprimirEnMarcoOculto\(html\)\) return/)
+  })
+
+  it('el marco sigue en la página mientras dura el diálogo', () => {
+    // Sacarlo antes imprime una hoja en blanco.
+    expect(informe).toMatch(/addEventListener\('afterprint'/)
+  })
+})
