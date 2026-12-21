@@ -24,6 +24,9 @@
   --status-good: #0ca30c;
   --status-good-text: #006300;
   --status-warning: #fab219;
+  /* El ámbar vivo sobre fondo claro da contraste 1.79: ilegible. Para TEXTO va esta versión
+     oscura (4.96), igual que --status-good-text frente a --status-good. */
+  --status-warning-text: #9a6200;
   --status-critical: #d03b3b;
 
   /* Paleta editorial de la landing (HomePage) — separada del resto de la app a propósito, ver
@@ -64,6 +67,7 @@
     --status-good: #0ca30c;
     --status-good-text: #0ca30c;
     --status-warning: #fab219;
+    --status-warning-text: #fab219;
     --status-critical: #d03b3b;
 
     --land-paper: #101c44;
@@ -98,6 +102,7 @@
   --status-good: #0ca30c;
   --status-good-text: #0ca30c;
   --status-warning: #fab219;
+  --status-warning-text: #fab219;
   --status-critical: #d03b3b;
 
   --land-paper: #101c44;

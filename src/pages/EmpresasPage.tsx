@@ -2229,6 +2229,9 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           pagosDeFacturas={pagos}
           onIrAlOrigen={irAlOrigen}
           nombreNegocio={nombreNegocio}
+          // Para el colchón contra el que se mide el piso de cada semana. Son los mismos gastos
+          // fijos que ya alimentan el runway y el punto de equilibrio.
+          gastosFijosMensuales={gastosFijos}
         />
       )}
 

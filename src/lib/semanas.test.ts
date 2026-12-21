@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { agruparPorSemana, indiceDeSemana, obtenerProximasSemanas } from './semanas'
+import {
+  agruparPorSemana,
+  colchonSemanal,
+  estadoDeSemana,
+  indiceDeSemana,
+  obtenerProximasSemanas,
+} from './semanas'
 import type { Movimiento } from './movimientosSemana'
 
 // Un miércoles, para que la semana en curso tenga días antes y después de "hoy".
@@ -134,5 +140,120 @@ describe('movimientosPorSemana', () => {
     expect(a.movimientosPorSemana.every((s) => s.length === 0)).toBe(true)
     expect(a.vencidos.map((m) => m.id)).toEqual(['viejo'])
     expect(a.aFuturo.map((m) => m.id)).toEqual(['lejano'])
+  })
+})
+
+// El caso que motiva todo esto: la semana cierra en positivo y aun así hay un día en que la caja
+// no alcanza. Jueves 1/10 sale un cheque propio de 3M con 1M en caja; el viernes entra una
+// cobranza de 4M. La semana termina con 2M, pero el jueves la caja estuvo en -2M y el cheque
+// rebota ese jueves.
+const SEMANA_QUE_SE_HUNDE_EL_JUEVES = [
+  mov('pago', 3_000_000, '2026-10-01'),
+  mov('cobro', 4_000_000, '2026-10-02'),
+]
+
+describe('piso de la semana', () => {
+  it('encuentra el bajón del jueves aunque la semana cierre en positivo', () => {
+    const { totalesPorSemana } = agruparPorSemana(SEMANA_QUE_SE_HUNDE_EL_JUEVES, 4, HOY, 1_000_000)
+    const semana = totalesPorSemana[0]
+
+    expect(semana.saldoAcumulado).toBe(2_000_000)
+    expect(semana.piso).toBe(-2_000_000)
+    expect(semana.pisoFecha).toBe('2026-10-01')
+  })
+
+  it('no le cambia el saldo de cierre a nadie: el acumulado sigue siendo cobros menos pagos', () => {
+    const movimientos = [
+      ...SEMANA_QUE_SE_HUNDE_EL_JUEVES,
+      mov('pago', 500_000, '2026-10-07'),
+      mov('cobro', 1_200_000, '2026-10-14'),
+    ]
+    const { totalesPorSemana } = agruparPorSemana(movimientos, 4, HOY, 1_000_000)
+
+    // Los mismos números que daba antes de que el piso existiera.
+    expect(totalesPorSemana.map((t) => t.saldoAcumulado)).toEqual([2_000_000, 1_500_000, 2_700_000, 2_700_000])
+  })
+
+  it('el último día de cada semana cierra en la caja proyectada de esa semana', () => {
+    const movimientos = [
+      ...SEMANA_QUE_SE_HUNDE_EL_JUEVES,
+      mov('pago', 500_000, '2026-10-07'),
+      mov('cobro', 1_200_000, '2026-10-14'),
+    ]
+    const { totalesPorSemana, saldosDiariosPorSemana } = agruparPorSemana(movimientos, 4, HOY, 1_000_000)
+
+    saldosDiariosPorSemana.forEach((dias, i) => {
+      expect(dias).toHaveLength(7)
+      expect(dias[6].saldo).toBe(totalesPorSemana[i].saldoAcumulado)
+    })
+  })
+
+  it('el piso nunca queda por encima del cierre: el cierre es uno de los días', () => {
+    const movimientos = [
+      ...SEMANA_QUE_SE_HUNDE_EL_JUEVES,
+      mov('pago', 9_000_000, '2026-10-08'),
+      mov('cobro', 300_000, '2026-10-15'),
+    ]
+    const { totalesPorSemana } = agruparPorSemana(movimientos, 4, HOY, 1_000_000)
+
+    for (const t of totalesPorSemana) expect(t.piso).toBeLessThanOrEqual(t.saldoAcumulado)
+  })
+
+  it('una semana sin movimientos toca su piso el lunes, con lo que venía de arrastre', () => {
+    const { totalesPorSemana } = agruparPorSemana([], 4, HOY, 750_000)
+
+    expect(totalesPorSemana[0].piso).toBe(750_000)
+    expect(totalesPorSemana[0].pisoFecha).toBe('2026-09-28')
+  })
+
+  it('cuando el mínimo se repite se queda con el primer día', () => {
+    // Baja el martes, se mantiene toda la semana: lo que importa es cuándo cayó.
+    const { totalesPorSemana } = agruparPorSemana([mov('pago', 400_000, '2026-09-29')], 4, HOY, 100_000)
+
+    expect(totalesPorSemana[0].piso).toBe(-300_000)
+    expect(totalesPorSemana[0].pisoFecha).toBe('2026-09-29')
+  })
+
+  it('arrastra el hundimiento a la semana siguiente', () => {
+    // La semana 1 no tiene movimientos propios, pero hereda el rojo de la semana 0.
+    const { totalesPorSemana } = agruparPorSemana([mov('pago', 2_000_000, '2026-09-30')], 4, HOY, 500_000)
+
+    expect(totalesPorSemana[1].piso).toBe(-1_500_000)
+    expect(totalesPorSemana[1].pisoFecha).toBe('2026-10-05')
+  })
+})
+
+describe('colchonSemanal', () => {
+  it('es una semana de los gastos fijos del mes', () => {
+    expect(colchonSemanal(5_200_000)).toBeCloseTo(1_200_000, 6)
+  })
+
+  it('sin gastos fijos cargados no hay colchón', () => {
+    expect(colchonSemanal(0)).toBe(0)
+    expect(colchonSemanal(-1000)).toBe(0)
+  })
+})
+
+describe('estadoDeSemana', () => {
+  const colchon = colchonSemanal(5_200_000) // 1.200.000
+
+  it('marca en rojo el día que la caja queda en negativo', () => {
+    expect(estadoDeSemana(-1, colchon)).toBe('critico')
+    expect(estadoDeSemana(-2_000_000, colchon)).toBe('critico')
+  })
+
+  it('avisa en amarillo cuando no llega a negativo pero se mete en el colchón', () => {
+    expect(estadoDeSemana(0, colchon)).toBe('atencion')
+    expect(estadoDeSemana(1_199_999, colchon)).toBe('atencion')
+  })
+
+  it('deja en verde lo que no toca el colchón', () => {
+    expect(estadoDeSemana(1_200_000, colchon)).toBe('ok')
+    expect(estadoDeSemana(9_000_000, colchon)).toBe('ok')
+  })
+
+  it('sin gastos fijos cargados solo queda el rojo', () => {
+    expect(estadoDeSemana(0, 0)).toBe('ok')
+    expect(estadoDeSemana(-1, 0)).toBe('critico')
   })
 })

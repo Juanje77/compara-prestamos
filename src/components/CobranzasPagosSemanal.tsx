@@ -14,7 +14,14 @@ import {
   type Movimiento,
   type TipoMovimiento,
 } from '../lib/movimientosSemana'
-import { agruparPorSemana, indiceDeSemana, type RangoSemana } from '../lib/semanas'
+import {
+  agruparPorSemana,
+  colchonSemanal,
+  estadoDeSemana,
+  indiceDeSemana,
+  type EstadoSemana,
+  type RangoSemana,
+} from '../lib/semanas'
 import {
   PREFIJO_CHEQUE,
   PREFIJO_FACTURA,
@@ -49,6 +56,19 @@ import { abrirInformeCobranzasPagos } from '../lib/htmlReport'
 
 function hoyISO(): string {
   return new Date().toISOString().slice(0, 10)
+}
+
+/** 'jueves 12' — el día del piso se dice como lo diría una persona, no como una fecha. */
+function diaEnPalabras(fechaISO: string): string {
+  if (!fechaISO) return ''
+  return new Date(`${fechaISO}T00:00:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric' })
+}
+
+const COLOR_ESTADO: Record<EstadoSemana, string> = {
+  critico: 'var(--status-critical)',
+  // La versión de TEXTO del ámbar: el vivo es ilegible sobre fondo claro.
+  atencion: 'var(--status-warning-text)',
+  ok: 'var(--status-good-text)',
 }
 
 /** Fecha "de hoy", que se actualiza sola a la medianoche (y al volver a la pestaña si se cruzó de
@@ -730,6 +750,9 @@ interface Props {
   uidDatos?: string | null
   /** Para encabezar el informe imprimible. */
   nombreNegocio?: string
+  /** Gastos fijos del mes, para dimensionar el colchón contra el que se mide el piso de cada
+   * semana. Sin esto el colchón es 0 y solo se avisa cuando la caja queda en negativo. */
+  gastosFijosMensuales?: number
 }
 
 export function CobranzasPagosSemanal({
@@ -743,6 +766,7 @@ export function CobranzasPagosSemanal({
   onIrAlOrigen,
   uidDatos,
   nombreNegocio = '',
+  gastosFijosMensuales = 0,
 }: Props) {
   const { user } = useAuth()
   // Sin acceso resuelto se cae en el uid propio, que es como funcionaba antes de que existieran
@@ -931,6 +955,7 @@ export function CobranzasPagosSemanal({
     () => agruparPorSemana(todosMovimientos, 4, hoyVentana, saldoInicialSemanal),
     [todosMovimientos, hoyVentana, saldoInicialSemanal],
   )
+  const colchon = colchonSemanal(gastosFijosMensuales)
   const totalVencidos = agrupacion.vencidos.reduce(
     (s, m) => s + (m.tipo === 'cobro' ? m.monto : -m.monto),
     0,
@@ -1124,8 +1149,17 @@ export function CobranzasPagosSemanal({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {agrupacion.semanas.map((semana, i) => {
             const t = agrupacion.totalesPorSemana[i]
+            // El semáforo mira el piso y no el cierre: una semana que termina bien puede tener
+            // un día en que la caja no alcanza, y ese día es el que hace rebotar un cheque.
+            // Mirando el pasado no se pinta nada: ahí ya no hay nada que prevenir.
+            const estado = estadoDeSemana(t.piso, colchon)
+            const alerta = !mirandoElPasado && estado !== 'ok'
             return (
-              <div key={semana.labelCorto} className="rounded-lg border p-3" style={{ borderColor: 'var(--border)' }}>
+              <div
+                key={semana.labelCorto}
+                className="rounded-lg border p-3"
+                style={{ borderColor: alerta ? COLOR_ESTADO[estado] : 'var(--border)' }}
+              >
                 <p className="mb-2 text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
                   {semana.label}
                 </p>
@@ -1158,6 +1192,7 @@ export function CobranzasPagosSemanal({
                       display y pisa el display:none que trae `hidden`, así que el renglón se
                       seguía viendo. */}
                   {!mirandoElPasado && (
+                  <>
                   <div className="flex items-center justify-between">
                     <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
                       Caja proyectada
@@ -1169,6 +1204,27 @@ export function CobranzasPagosSemanal({
                       {formatoMoneda(t.saldoAcumulado)}
                     </span>
                   </div>
+                  {/* El número que de verdad decide si un cheque rebota. Va debajo del cierre y
+                      no en su lugar: el cierre lo siguen usando el runway y el endeudamiento. */}
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      Piso de la semana
+                    </span>
+                    <span className="tabular font-semibold" style={{ color: COLOR_ESTADO[estado] }}>
+                      {formatoMoneda(t.piso)}
+                    </span>
+                  </div>
+                  <p className="flex items-start gap-1 text-xs" style={{ color: alerta ? COLOR_ESTADO[estado] : 'var(--text-muted)' }}>
+                    {alerta && <AlertTriangle size={12} aria-hidden="true" className="mt-0.5 shrink-0" />}
+                    <span>
+                      {estado === 'critico'
+                        ? `El ${diaEnPalabras(t.pisoFecha)} la caja no alcanza`
+                        : estado === 'atencion'
+                          ? `Lo más bajo, el ${diaEnPalabras(t.pisoFecha)}: queda muy al límite`
+                          : `Lo más bajo, el ${diaEnPalabras(t.pisoFecha)}`}
+                    </span>
+                  </p>
+                  </>
                   )}
                 </div>
               </div>

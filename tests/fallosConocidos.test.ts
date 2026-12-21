@@ -146,3 +146,32 @@ describe('el guardado no espera cuando no puede esperar', () => {
     expect(empresasPage).toContain("document.addEventListener('visibilitychange'")
   })
 })
+
+// ---------------------------------------------------------------------------
+// Piso de la semana — la fecha del bajón
+// ---------------------------------------------------------------------------
+
+describe('el piso de la semana cae en el día correcto', () => {
+  const semanas = readFileSync('src/lib/semanas.ts', 'utf8')
+
+  it('las fechas de los días salen en hora local, no en UTC', () => {
+    // toISOString() devuelve UTC. En Argentina (UTC-3) da la misma fecha y el error no se ve,
+    // pero con el navegador en una zona al este de Greenwich la medianoche local cae el día
+    // anterior en UTC: el piso se informaría un día antes del que el cheque se presenta, que es
+    // exactamente el dato por el que existe esta pantalla. Se comprobó: con TZ=Europe/Madrid,
+    // cambiar este helper por toISOString() rompe 4 tests de semanas.test.ts.
+    expect(semanas).toMatch(/function aISO\(fecha: Date\): string/)
+    // Se busca la llamada (con el punto), no la palabra: el comentario del helper la nombra
+    // justamente para explicar por qué no se usa.
+    expect(semanas).not.toMatch(/\.toISOString\(/)
+  })
+
+  it('el piso se agrega al saldo de cierre y no lo reemplaza', () => {
+    // La precaución de la especificación: el runway, el endeudamiento y el comparativo mes a mes
+    // siguen leyendo saldoAcumulado. Si el piso le pisara el valor, esas pantallas cambiarían
+    // de número sin que nadie las haya tocado.
+    expect(semanas).toMatch(/piso: number/)
+    expect(semanas).toMatch(/saldoAcumulado: number/)
+    expect(semanas).toMatch(/totalesPorSemana\[i\]\.saldoAcumulado = acumulado/)
+  })
+})
