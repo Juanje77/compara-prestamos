@@ -66,6 +66,13 @@ function diaEnPalabras(fechaISO: string): string {
   return new Date(`${fechaISO}T00:00:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric' })
 }
 
+/** "31/12", para poder decir en qué fecha entra la plata programada. */
+function diaYMes(fechaISO?: string): string {
+  if (!fechaISO) return ''
+  const f = new Date(`${fechaISO}T00:00:00`)
+  return `${f.getDate()}/${f.getMonth() + 1}`
+}
+
 /** "hace 45 días el más atrasado". Los ítems vienen ordenados del más atrasado al menos, así que
  * el primero es el peor. Decir solo "3 movimientos" no alcanza: una deuda de ayer y una de medio
  * año atrás no son el mismo problema. */
@@ -766,6 +773,18 @@ interface Props {
   /** Gastos fijos del mes, para dimensionar el colchón contra el que se mide el piso de cada
    * semana. Sin esto el colchón es 0 y solo se avisa cuando la caja queda en negativo. */
   gastosFijosMensuales?: number
+  /**
+   * Qué parte del saldo de las cuentas todavía no llegó: cobros y pagos ya registrados en
+   * Tesorería con fecha posterior a hoy. El saldo los tiene adentro desde que se registraron
+   * (aplicarMovimientoTesoreria no mira la fecha), así que "Caja y bancos" venía mostrando plata
+   * que no estaba en la mano. El total no cambia —esa plata entra igual dentro de las cuatro
+   * semanas, y la proyección tiene que seguir cerrando donde cierra—: lo que se hace es abrirlo en
+   * renglones para que se vea con cuánto se cuenta HOY. Ver cajaAlDia.ts.
+   */
+  cobrosProgramados?: number
+  pagosProgramados?: number
+  primerCobroProgramado?: string
+  primerPagoProgramado?: string
 }
 
 export function CobranzasPagosSemanal({
@@ -780,6 +799,10 @@ export function CobranzasPagosSemanal({
   uidDatos,
   nombreNegocio = '',
   gastosFijosMensuales = 0,
+  cobrosProgramados = 0,
+  pagosProgramados = 0,
+  primerCobroProgramado,
+  primerPagoProgramado,
 }: Props) {
   const { user } = useAuth()
   // Sin acceso resuelto se cae en el uid propio, que es como funcionaba antes de que existieran
@@ -956,17 +979,24 @@ export function CobranzasPagosSemanal({
   // El acumulado arranca en la caja de hoy más todo lo pendiente anterior a la ventana. Para la
   // ventana de hoy eso es "lo vencido"; para una más adelante, además, todo lo que hay entre hoy
   // y esa ventana — que es justamente lo que hace falta para que la proyección tenga sentido.
+  // agruparPorSemana ya deja afuera lo cumplido, así que `vencidos` es solo lo que falta.
   const arrastreVencido = useMemo(
     () =>
-      agruparPorSemana(todosMovimientos, 4, hoyVentana)
-        .vencidos.filter((m) => !m.cumplido)
-        .reduce((s, m) => s + (m.tipo === 'cobro' ? m.monto : -m.monto), 0),
+      agruparPorSemana(todosMovimientos, 4, hoyVentana).vencidos.reduce(
+        (s, m) => s + (m.tipo === 'cobro' ? m.monto : -m.monto),
+        0,
+      ),
     [todosMovimientos, hoyVentana],
   )
   const saldoInicialSemanal = posicion.caja + arrastreVencido
+  // Mirando hacia adelante, solo lo pendiente: lo cumplido ya está dentro del saldo de las
+  // cuentas. Mirando el pasado, todo, porque una semana que ya pasó está hecha de lo cumplido.
   const agrupacion = useMemo(
-    () => agruparPorSemana(todosMovimientos, 4, hoyVentana, saldoInicialSemanal),
-    [todosMovimientos, hoyVentana, saldoInicialSemanal],
+    () =>
+      agruparPorSemana(todosMovimientos, 4, hoyVentana, saldoInicialSemanal, {
+        incluirCumplidos: mirandoElPasado,
+      }),
+    [todosMovimientos, hoyVentana, saldoInicialSemanal, mirandoElPasado],
   )
   const colchon = colchonSemanal(gastosFijosMensuales)
   // Lo vencido NO sale de agrupacion.vencidos: ese corte es "antes del lunes de esta semana" y
@@ -1010,10 +1040,10 @@ export function CobranzasPagosSemanal({
                     nombreNegocio,
                     posicion,
                     agrupacion,
-                    // Solo lo vencido que sigue sin cumplirse: lo cumplido ya entró o salió y
-                    // está dentro del saldo de las cuentas. Es el mismo criterio con el que se
-                    // arma el acumulado, y por eso el papel cierra igual que la pantalla.
-                    vencidosPendientes: agrupacion.vencidos.filter((m) => !m.cumplido),
+                    // Lo vencido que sigue sin cumplirse: agruparPorSemana ya dejó afuera lo
+                    // cumplido, cuya plata está dentro del saldo de las cuentas. Es el mismo
+                    // criterio del acumulado, y por eso el papel cierra igual que la pantalla.
+                    vencidosPendientes: agrupacion.vencidos,
                     lado: valor,
                   })
                 }
@@ -1037,7 +1067,26 @@ export function CobranzasPagosSemanal({
               Tenés y vas a cobrar
             </p>
             <div className="space-y-1 text-sm">
-              <LineaPosicion etiqueta="Caja y bancos" monto={posicion.caja} />
+              {/* El saldo registrado, abierto en lo que hay hoy y lo que está por entrar. Los
+                  tres renglones suman exactamente lo que antes era un solo "Caja y bancos", así
+                  que ni el Total disponible ni la proyección se mueven: lo único que cambia es que
+                  deja de parecer que esa plata ya está en la mano. */}
+              <LineaPosicion
+                etiqueta={cobrosProgramados || pagosProgramados ? 'Caja y bancos hoy' : 'Caja y bancos'}
+                monto={posicion.caja - cobrosProgramados + pagosProgramados}
+              />
+              {cobrosProgramados !== 0 && (
+                <LineaPosicion
+                  etiqueta={`Cobros programados${primerCobroProgramado ? ` (desde el ${diaYMes(primerCobroProgramado)})` : ''}`}
+                  monto={cobrosProgramados}
+                />
+              )}
+              {pagosProgramados !== 0 && (
+                <LineaPosicion
+                  etiqueta={`Pagos programados${primerPagoProgramado ? ` (desde el ${diaYMes(primerPagoProgramado)})` : ''}`}
+                  monto={-pagosProgramados}
+                />
+              )}
               <LineaPosicion etiqueta="Cheques a cobrar" monto={posicion.aCobrar.cheques} movimientos={posicion.aCobrar.detalle.cheque} />
               <LineaPosicion etiqueta="Clientes (comprobantes)" monto={posicion.aCobrar.facturas} movimientos={posicion.aCobrar.detalle.factura} />
               <LineaPosicion etiqueta="Otras cobranzas cargadas" monto={posicion.aCobrar.otros} movimientos={posicion.aCobrar.detalle.manual} />

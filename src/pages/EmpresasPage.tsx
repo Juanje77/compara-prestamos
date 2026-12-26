@@ -33,6 +33,8 @@ import { IndicadorDolar } from '../components/IndicadorDolar'
 import { useCotizaciones } from '../lib/useCotizaciones'
 import { ResumenMesActual } from '../components/ResumenMesActual'
 import { armarMovimientos } from '../lib/movimientosDelNegocio'
+import { calcularCajaAlDia } from '../lib/cajaAlDia'
+import { fechaLocalISO } from '../lib/semanas'
 import { calcularPosicionFinanciera, type OrigenMovimiento } from '../lib/posicionFinanciera'
 import { obtenerMovimientos } from '../lib/movimientosSemana'
 import { mesAnterior, mesDe, resumenDelMes, variacion } from '../lib/dashboardMes'
@@ -197,7 +199,9 @@ function mesCorto(mes: string): string {
 }
 
 function hoyISO(): string {
-  return new Date().toISOString().slice(0, 10)
+  // En hora local, no toISOString(): eso es UTC, y después de las 21 hora argentina devolvería el
+  // día siguiente. Con eso, un cobro fechado mañana pasaría por disponible hoy.
+  return fechaLocalISO(new Date())
 }
 
 /**
@@ -1735,6 +1739,21 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
     [cuentasCargadas, estadoDolar.actual],
   )
   const saldoInicial = calcularSaldoTotalBancos(cuentasConvertidas)
+  // Qué parte de ese saldo todavía no llegó. El total NO se toca: esa plata entra igual dentro de
+  // las cuatro semanas, así que la proyección tiene que seguir cerrando donde cierra. Lo que
+  // cambia es que deja de presentarse como si ya estuviera en la mano — ver cajaAlDia.ts.
+  const cajaAlDia = useMemo(
+    () => calcularCajaAlDia(cuentasCargadas, movimientosTesoreria, hoyISO()),
+    [cuentasCargadas, movimientosTesoreria],
+  )
+  const cobrosProgramados = useMemo(
+    () => calcularSaldoTotalBancos(cuentasEnPesos(cajaAlDia.cobrosProgramados, estadoDolar.actual)),
+    [cajaAlDia, estadoDolar.actual],
+  )
+  const pagosProgramados = useMemo(
+    () => calcularSaldoTotalBancos(cuentasEnPesos(cajaAlDia.pagosProgramados, estadoDolar.actual)),
+    [cajaAlDia, estadoDolar.actual],
+  )
 
   // Sin cotización, lo que está en dólares NO se convierte: se suma por su número, o sea un dólar
   // contado como un peso. Eso fue una decisión deliberada —poner cero haría ver una caja vacía que
@@ -2225,6 +2244,10 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           // El selector de cuenta que hay más adentro sólo muestra el nombre, así que no se
           // entera del cambio.
           cuentas={esFull ? cuentasConvertidas : undefined}
+          cobrosProgramados={cobrosProgramados}
+          pagosProgramados={pagosProgramados}
+          primerCobroProgramado={cajaAlDia.primerCobro}
+          primerPagoProgramado={cajaAlDia.primerPago}
           pagosSueldos={esFull ? pagosSueldosMesActual : undefined}
           pagosDeFacturas={pagos}
           onIrAlOrigen={irAlOrigen}

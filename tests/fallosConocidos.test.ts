@@ -229,3 +229,49 @@ describe('el vencido de la pantalla no cuenta lo ya cumplido', () => {
     expect(pantalla).toMatch(/Nada vencido/)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Doble conteo — "Te queda $20.071.161" vs "Caja proyectada $20.359.461"
+// ---------------------------------------------------------------------------
+
+describe('la proyección no cuenta dos veces lo ya cobrado', () => {
+  const semanas = readFileSync('src/lib/semanas.ts', 'utf8')
+  const pantalla = readFileSync('src/components/CobranzasPagosSemanal.tsx', 'utf8')
+  const caja = readFileSync('src/lib/cajaAlDia.ts', 'utf8')
+  const page = readFileSync('src/pages/EmpresasPage.tsx', 'utf8')
+
+  it('agruparPorSemana deja afuera lo cumplido por defecto', () => {
+    // Su plata ya está dentro del saldo de las cuentas. Sumarla otra vez en su semana era la
+    // diferencia exacta entre la posición financiera y la caja proyectada.
+    expect(semanas).toMatch(/movimientos\.filter\(\(m\) => !m\.cumplido\)/)
+  })
+
+  it('solo el pasado pide verlo, y lo pide explícito', () => {
+    // Una semana que ya pasó está hecha de movimientos cumplidos: filtrarlos la dejaría en cero.
+    expect(pantalla).toMatch(/incluirCumplidos: mirandoElPasado/)
+  })
+
+  it('la caja de hoy no cuenta la plata fechada más adelante', () => {
+    // Tesorería registra el cobro de una factura con su FECHA ESTIMADA, que puede ser futura, y lo
+    // suma al saldo en el acto. El total no cambia, pero se abre en renglones.
+    expect(caja).toMatch(/if \(aMedianoche\(m\.fecha\) <= hoy\) continue/)
+    expect(pantalla).toMatch(/Caja y bancos hoy/)
+    expect(pantalla).toMatch(/Cobros programados/)
+  })
+
+  it('una transferencia futura no inventa un cobro programado', () => {
+    // Sus dos patas se anulan en el total: no entra ni sale plata del negocio.
+    expect(caja).toMatch(/if \(m\.origen === 'transferencia'\) continue/)
+  })
+
+  it('un movimiento de una cuenta borrada no descuenta nada', () => {
+    // Su saldo ya no está en el total: restarlo lo dejaría de menos.
+    expect(caja).toMatch(/if \(!conocidas\.has\(m\.cuentaId\)\) continue/)
+  })
+
+  it('la fecha de hoy se toma en hora local', () => {
+    // Con UTC, después de las 21 hora argentina "hoy" es mañana, y un cobro fechado mañana pasaría
+    // por disponible. Ahora de esta fecha depende un cálculo de plata.
+    expect(page).toMatch(/return fechaLocalISO\(new Date\(\)\)/)
+  })
+})

@@ -115,6 +115,22 @@ describe('la caja proyectada de la última semana coincide con la posición', ()
     expect(totalesPorSemana[3].saldoAcumulado).toBe(posicion.posicionNeta)
   })
 
+  // El punto 1.1 tal como se vio: un cobro con fecha dentro de la ventana, YA marcado como
+  // cobrado y registrado en Tesorería. Su plata está adentro de CAJA desde que se registró, y la
+  // proyección la volvía a sumar en su semana: por eso "Te queda" daba $20.071.161 y la caja
+  // proyectada $20.359.461, exactamente $288.300 de más.
+  it('un cobro ya cobrado no se cuenta dos veces', () => {
+    const movimientos = [
+      { ...mov(`${PREFIJO_FACTURA}cobrada`, 'cobro', 288300, true), fecha: enSemana(5) },
+      { ...mov(`${PREFIJO_FACTURA}f1`, 'cobro', 2000000), fecha: enSemana(9) },
+      { ...mov('manual-1', 'pago', 900000), fecha: enSemana(20) },
+    ]
+    const posicion = calcularPosicionFinanciera(CAJA, movimientos)
+    const { totalesPorSemana } = agruparPorSemana(movimientos, 4, HOY, CAJA)
+    expect(totalesPorSemana[3].saldoAcumulado).toBe(posicion.posicionNeta)
+    expect(totalesPorSemana[3].saldoAcumulado).toBe(CAJA + 2000000 - 900000)
+  })
+
   it('lo vencido sin cobrar entra en los dos lados por igual', () => {
     const movimientos = [
       { ...mov('vencido-1', 'cobro', 150000), fecha: '2026-09-01' },

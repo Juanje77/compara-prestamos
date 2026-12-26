@@ -120,13 +120,30 @@ export interface AgrupacionSemanal {
  * cuatro semanas apenas negativas se ven inofensivas una por una, y juntas son el mes en que no
  * se llega a fin de mes.
  */
+export interface OpcionesAgrupacion {
+  /**
+   * Incluir los movimientos ya cumplidos. Por defecto NO, y es a propósito: la proyección es de lo
+   * que FALTA cobrar y pagar. Un movimiento cumplido ya se movió y su plata está dentro del saldo
+   * de las cuentas, así que contarlo otra vez en su semana la sumaba dos veces. Eso es lo que
+   * hacía que "Te queda" y la caja proyectada dieran distinto sobre los mismos datos.
+   *
+   * Se activa para mirar semanas que ya pasaron, donde lo cumplido es justamente lo que pasó:
+   * filtrarlo ahí dejaría esa pantalla en cero.
+   */
+  incluirCumplidos?: boolean
+}
+
 export function agruparPorSemana(
   movimientos: Movimiento[],
   cantidadSemanas = 4,
   hoy: Date = new Date(),
   /** Con qué saldo arranca el acumulado — típicamente lo vencido que todavía no se movió. */
   saldoInicial = 0,
+  opciones: OpcionesAgrupacion = {},
 ): AgrupacionSemanal {
+  const aConsiderar = opciones.incluirCumplidos
+    ? movimientos
+    : movimientos.filter((m) => !m.cumplido)
   const semanas = obtenerProximasSemanas(cantidadSemanas, hoy)
   const totalesPorSemana: TotalesSemana[] = semanas.map(() => ({
     cobros: 0,
@@ -140,7 +157,7 @@ export function agruparPorSemana(
   const vencidos: Movimiento[] = []
   const aFuturo: Movimiento[] = []
 
-  for (const m of movimientos) {
+  for (const m of aConsiderar) {
     const idx = indiceDeSemana(m.fecha, semanas)
     if (idx === null) {
       if (aFecha(m.fecha) < semanas[0].inicio) vencidos.push(m)

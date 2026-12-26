@@ -11,8 +11,8 @@ import type { Movimiento } from './movimientosSemana'
 // Un miércoles, para que la semana en curso tenga días antes y después de "hoy".
 const HOY = new Date(2026, 8, 30)
 
-function mov(tipo: 'cobro' | 'pago', monto: number, fecha: string): Movimiento {
-  return { id: `${tipo}-${fecha}-${monto}`, tipo, concepto: 'x', monto, fecha, cumplido: false }
+function mov(tipo: 'cobro' | 'pago', monto: number, fecha: string, cumplido = false): Movimiento {
+  return { id: `${tipo}-${fecha}-${monto}`, tipo, concepto: 'x', monto, fecha, cumplido }
 }
 
 describe('obtenerProximasSemanas', () => {
@@ -255,5 +255,51 @@ describe('estadoDeSemana', () => {
   it('sin gastos fijos cargados solo queda el rojo', () => {
     expect(estadoDeSemana(0, 0)).toBe('ok')
     expect(estadoDeSemana(-1, 0)).toBe('critico')
+  })
+})
+
+// El doble conteo del punto 1.1: un cobro con fecha futura YA marcado como cobrado. Su plata está
+// en el saldo de las cuentas (Tesorería la registró al instante) y la proyección lo volvía a sumar
+// en su semana. Era la diferencia entre "Te queda" y la caja proyectada.
+describe('lo ya cumplido no se cuenta en la proyección', () => {
+  const COBRO_YA_COBRADO = [mov('cobro', 288_300, '2026-10-01', true)]
+
+  it('no suma a los cobros de su semana', () => {
+    const { totalesPorSemana } = agruparPorSemana(COBRO_YA_COBRADO, 4, HOY, 1_000_000)
+    expect(totalesPorSemana[0].cobros).toBe(0)
+  })
+
+  it('no mueve la caja proyectada: esa plata ya está en el saldo', () => {
+    const { totalesPorSemana } = agruparPorSemana(COBRO_YA_COBRADO, 4, HOY, 1_000_000)
+    expect(totalesPorSemana[3].saldoAcumulado).toBe(1_000_000)
+  })
+
+  it('tampoco cae en lo vencido ni en lo que está más allá de las cuatro semanas', () => {
+    const a = agruparPorSemana(
+      [mov('cobro', 500, '2026-08-01', true), mov('cobro', 700, '2027-06-01', true)],
+      4,
+      HOY,
+    )
+    expect(a.vencidos).toHaveLength(0)
+    expect(a.aFuturo).toHaveLength(0)
+  })
+
+  it('mirando el pasado sí se muestran: es lo que efectivamente pasó esa semana', () => {
+    // Las semanas que ya pasaron están hechas casi solo de movimientos cumplidos. Filtrarlos ahí
+    // dejaría la pantalla del pasado en cero.
+    const { totalesPorSemana } = agruparPorSemana(COBRO_YA_COBRADO, 4, HOY, 0, {
+      incluirCumplidos: true,
+    })
+    expect(totalesPorSemana[0].cobros).toBe(288_300)
+  })
+
+  it('lo pendiente sigue contando igual que siempre', () => {
+    const { totalesPorSemana } = agruparPorSemana(
+      [mov('cobro', 288_300, '2026-10-01', true), mov('cobro', 656_000, '2026-10-01')],
+      4,
+      HOY,
+      0,
+    )
+    expect(totalesPorSemana[0].cobros).toBe(656_000)
   })
 })
