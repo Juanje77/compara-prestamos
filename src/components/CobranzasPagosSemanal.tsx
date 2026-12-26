@@ -18,10 +18,12 @@ import {
   agruparPorSemana,
   colchonSemanal,
   estadoDeSemana,
+  fechaLocalISO,
   indiceDeSemana,
   type EstadoSemana,
   type RangoSemana,
 } from '../lib/semanas'
+import { resumirVencidos, type ItemVencido } from '../lib/vencidos'
 import {
   PREFIJO_CHEQUE,
   PREFIJO_FACTURA,
@@ -62,6 +64,17 @@ function hoyISO(): string {
 function diaEnPalabras(fechaISO: string): string {
   if (!fechaISO) return ''
   return new Date(`${fechaISO}T00:00:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric' })
+}
+
+/** "hace 45 días el más atrasado". Los ítems vienen ordenados del más atrasado al menos, así que
+ * el primero es el peor. Decir solo "3 movimientos" no alcanza: una deuda de ayer y una de medio
+ * año atrás no son el mismo problema. */
+function atrasoEnPalabras(items: ItemVencido[]): string {
+  const dias = items[0]?.diasDeAtraso ?? 0
+  if (dias <= 0) return ''
+  return items.length === 1
+    ? `hace ${dias} ${dias === 1 ? 'día' : 'días'}`
+    : `hace ${dias} ${dias === 1 ? 'día' : 'días'} el más atrasado`
 }
 
 const COLOR_ESTADO: Record<EstadoSemana, string> = {
@@ -956,9 +969,14 @@ export function CobranzasPagosSemanal({
     [todosMovimientos, hoyVentana, saldoInicialSemanal],
   )
   const colchon = colchonSemanal(gastosFijosMensuales)
-  const totalVencidos = agrupacion.vencidos.reduce(
-    (s, m) => s + (m.tipo === 'cobro' ? m.monto : -m.monto),
-    0,
+  // Lo vencido NO sale de agrupacion.vencidos: ese corte es "antes del lunes de esta semana" y
+  // sirve para el arrastre de la proyección, pero incluye lo ya cumplido. Vencido de verdad es lo
+  // impago con fecha anterior a HOY, el mismo criterio que usa el Dashboard — ver vencidos.ts.
+  // Siempre contra la fecha real, no contra hoyVentana: una deuda atrasada lo está hoy, se esté
+  // mirando la semana que se esté mirando.
+  const vencidos = useMemo(
+    () => resumirVencidos(todosMovimientos, fechaLocalISO(hoy)),
+    [todosMovimientos, hoy],
   )
   const totalAFuturo = agrupacion.aFuturo.reduce((s, m) => s + m.monto, 0)
 
@@ -1232,16 +1250,47 @@ export function CobranzasPagosSemanal({
           })}
         </div>
 
-        {(agrupacion.vencidos.length > 0 || agrupacion.aFuturo.length > 0) && (
-          <div className="mt-3 flex flex-wrap gap-4 text-xs" style={{ color: 'var(--text-muted)' }}>
-            {agrupacion.vencidos.length > 0 && (
-              <span className="inline-flex items-center gap-1">
-                <AlertTriangle size={12} aria-hidden="true" /> Vencido (antes de esta semana):{' '}
-                <span className="tabular font-semibold" style={{ color: 'var(--status-critical)' }}>
-                  {formatoMoneda(totalVencidos)}
-                </span>{' '}
-                netos en {agrupacion.vencidos.length} movimiento(s)
+        <div className="mt-3 flex flex-wrap gap-4 text-xs" style={{ color: 'var(--text-muted)' }}>
+            {vencidos.hayVencido ? (
+              <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <AlertTriangle
+                  size={12}
+                  aria-hidden="true"
+                  style={{ color: 'var(--status-critical)' }}
+                />
+                <span>Vencido:</span>
+                {/* Los dos lados por separado y nunca solo el neto: "me deben diez y debo diez" no
+                    es lo mismo que "no hay nada vencido", aunque el neto de los dos sea cero. */}
+                {vencidos.aCobrar.cantidad > 0 && (
+                  <span>
+                    te deben{' '}
+                    <span
+                      className="tabular font-semibold"
+                      style={{ color: 'var(--status-critical)' }}
+                    >
+                      {formatoMoneda(vencidos.aCobrar.total)}
+                    </span>{' '}
+                    en {vencidos.aCobrar.cantidad}, {atrasoEnPalabras(vencidos.aCobrar.items)}
+                  </span>
+                )}
+                {vencidos.aCobrar.cantidad > 0 && vencidos.aPagar.cantidad > 0 && (
+                  <span aria-hidden="true">·</span>
+                )}
+                {vencidos.aPagar.cantidad > 0 && (
+                  <span>
+                    debés{' '}
+                    <span
+                      className="tabular font-semibold"
+                      style={{ color: 'var(--status-critical)' }}
+                    >
+                      {formatoMoneda(vencidos.aPagar.total)}
+                    </span>{' '}
+                    en {vencidos.aPagar.cantidad}, {atrasoEnPalabras(vencidos.aPagar.items)}
+                  </span>
+                )}
               </span>
+            ) : (
+              <span>Nada vencido</span>
             )}
             {agrupacion.aFuturo.length > 0 && (
               <span>
@@ -1250,8 +1299,7 @@ export function CobranzasPagosSemanal({
                 {agrupacion.aFuturo.length} movimiento(s)
               </span>
             )}
-          </div>
-        )}
+        </div>
       </section>
 
       <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-2">

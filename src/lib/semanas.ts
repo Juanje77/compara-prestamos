@@ -47,8 +47,8 @@ function aFecha(fechaISO: string): Date {
 }
 
 /** Fecha -> 'YYYY-MM-DD' en hora local. No se usa toISOString() porque es UTC: a la noche
- * argentina devolvería el día siguiente y el piso caería en el día equivocado. */
-function aISO(fecha: Date): string {
+ * argentina devolvería el día siguiente y la fecha caería en el día equivocado. */
+export function fechaLocalISO(fecha: Date): string {
   const mes = String(fecha.getMonth() + 1).padStart(2, '0')
   const dia = String(fecha.getDate()).padStart(2, '0')
   return `${fecha.getFullYear()}-${mes}-${dia}`
@@ -181,7 +181,7 @@ export function agruparPorSemana(
       const fecha = new Date(inicio)
       fecha.setDate(fecha.getDate() + d)
       saldo += netoPorDia[d]
-      const fechaISO = aISO(fecha)
+      const fechaISO = fechaLocalISO(fecha)
       dias.push({ fecha: fechaISO, movimiento: netoPorDia[d], saldo })
       if (saldo < piso) {
         piso = saldo

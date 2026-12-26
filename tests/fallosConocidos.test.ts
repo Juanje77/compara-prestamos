@@ -160,7 +160,7 @@ describe('el piso de la semana cae en el día correcto', () => {
     // anterior en UTC: el piso se informaría un día antes del que el cheque se presenta, que es
     // exactamente el dato por el que existe esta pantalla. Se comprobó: con TZ=Europe/Madrid,
     // cambiar este helper por toISOString() rompe 4 tests de semanas.test.ts.
-    expect(semanas).toMatch(/function aISO\(fecha: Date\): string/)
+    expect(semanas).toMatch(/export function fechaLocalISO\(fecha: Date\): string/)
     // Se busca la llamada (con el punto), no la palabra: el comentario del helper la nombra
     // justamente para explicar por qué no se usa.
     expect(semanas).not.toMatch(/\.toISOString\(/)
@@ -200,5 +200,32 @@ describe('el informe llega aunque el navegador niegue la ventana', () => {
   it('el marco sigue en la página mientras dura el diálogo', () => {
     // Sacarlo antes imprime una hoja en blanco.
     expect(informe).toMatch(/addEventListener\('afterprint'/)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Vencido — "dice $67.073.963 en 115 movimientos y el Dashboard dice Nada vencido"
+// ---------------------------------------------------------------------------
+
+describe('el vencido de la pantalla no cuenta lo ya cumplido', () => {
+  const pantalla = readFileSync('src/components/CobranzasPagosSemanal.tsx', 'utf8')
+
+  it('el total sale de resumirVencidos y no de un reduce propio', () => {
+    // El reduce sobre agrupacion.vencidos no miraba `cumplido`, y como cada carga de Ingresos y
+    // gastos se guarda como comprobante ya cumplido (facturaDesdeMovimientoDiario), el renglón
+    // sumaba meses de movimientos cobrados. El criterio vive en vencidos.ts, probado contra
+    // resumenCuentasPendientes, que es lo que usa el Dashboard.
+    expect(pantalla).toMatch(/resumirVencidos\(todosMovimientos/)
+    expect(pantalla).not.toMatch(/agrupacion\.vencidos\.reduce/)
+  })
+
+  it('se muestran los dos lados por separado, no solo el neto', () => {
+    // Un neto en cero puede ser "no hay nada" o "me deben diez millones y debo diez millones".
+    expect(pantalla).toMatch(/vencidos\.aCobrar\.total/)
+    expect(pantalla).toMatch(/vencidos\.aPagar\.total/)
+  })
+
+  it('cuando no hay nada vencido lo dice', () => {
+    expect(pantalla).toMatch(/Nada vencido/)
   })
 })
