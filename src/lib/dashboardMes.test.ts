@@ -44,15 +44,23 @@ describe('resumenDelMes', () => {
 
   it('suma solo lo del mes pedido', () => {
     expect(r.mes).toBe('2026-03')
-    expect(r.facturado).not.toContain(900000)
+    expect(r.ventas.total).not.toBe(900000)
   })
 
   it('las notas de crédito restan de lo facturado', () => {
-    expect(r.facturado).toBe(100000 + 50000 - 30000)
+    expect(r.ventas.facturado).toBe(100000 + 50000 - 30000)
   })
 
-  it('deja los comprobantes internos afuera de lo facturado: no son fiscales', () => {
-    expect(r.facturado).toBe(120000)
+  it('los comprobantes internos no suman a lo facturado: no son fiscales', () => {
+    // Es el mismo criterio que IVA, Ingresos Brutos y Monotributo, y no cambió.
+    expect(r.ventas.facturado).toBe(120000)
+  })
+
+  it('pero sí al total vendido, separados y a la vista', () => {
+    // Son ventas de verdad. Esconderlas dejaba al Dashboard dando un número más chico que
+    // Márgenes por el mismo mes.
+    expect(r.ventas.sinFactura).toBe(7000)
+    expect(r.ventas.total).toBe(127000)
   })
 
   it('pero sí cuenta la plata de un comprobante interno como cobrada', () => {
@@ -68,22 +76,29 @@ describe('resumenDelMes', () => {
     expect(r.cobrado + r.pagado).toBe(67000 + 40000)
   })
 
-  it('facturar y cobrar son cosas distintas', () => {
+  it('vender y cobrar son cosas distintas', () => {
     // Es la diferencia que más problemas de caja explica.
-    expect(r.facturado).toBe(120000)
+    expect(r.ventas.total).toBe(127000)
     expect(r.cobrado).toBe(67000)
   })
 
-  it('el margen es lo facturado menos lo comprado', () => {
-    expect(r.comprado).toBe(40000)
-    expect(r.margen).toBe(80000)
-    expect(Math.round(r.margenPct)).toBe(67)
+  it('el margen es lo vendido menos lo comprado', () => {
+    expect(r.compras.total).toBe(40000)
+    expect(r.margen).toBe(87000)
+    expect(Math.round(r.margenPct)).toBe(69)
   })
 
   it('un mes sin ventas no inventa un porcentaje', () => {
     const vacio = resumenDelMes(facturas, pagos, '2026-07')
-    expect(vacio.facturado).toBe(0)
+    expect(vacio.ventas.total).toBe(0)
     expect(vacio.margenPct).toBe(0)
+  })
+
+  it('un comprobante cumplido que ya tiene pagos no se cuenta dos veces', () => {
+    // El interno '5' tiene su pago de 7000: si además se contara por estar cumplido, el mes
+    // mostraría 14000 cobrados de una venta de 7000.
+    const conCumplido = facturas.map((x) => (x.id === '5' ? { ...x, cumplido: true } : x))
+    expect(resumenDelMes(conCumplido, pagos, '2026-03').cobrado).toBe(67000)
   })
 })
 

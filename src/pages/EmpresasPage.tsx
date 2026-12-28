@@ -2076,7 +2076,7 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
   )
   const variacionesMes = useMemo(
     () => ({
-      facturado: variacion(resumenMes.facturado, resumenMesPrevio.facturado),
+      vendido: variacion(resumenMes.ventas.total, resumenMesPrevio.ventas.total),
       cobrado: variacion(resumenMes.cobrado, resumenMesPrevio.cobrado),
       pagado: variacion(resumenMes.pagado, resumenMesPrevio.pagado),
       margen: variacion(resumenMes.margen, resumenMesPrevio.margen),
@@ -2101,7 +2101,8 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
         puntoEquilibrio: puntoEquilibrio.alcanzable ? puntoEquilibrio.ingresosNecesarios : undefined,
         endeudamientoMeses: Number.isFinite(endeudamientoMeses) ? endeudamientoMeses : undefined,
         caja: saldoInicial,
-        facturado: resumenMes.facturado,
+        facturado: resumenMes.ventas.facturado,
+        vendido: resumenMes.ventas.total,
         cobrado: resumenMes.cobrado,
         pagado: resumenMes.pagado,
       }),

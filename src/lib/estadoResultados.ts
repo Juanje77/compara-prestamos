@@ -22,6 +22,7 @@ import {
   type Producto,
 } from './cfo'
 import { amortizacionesDelAnio, type ResumenAmortizaciones } from './amortizaciones'
+import { ventasDelPeriodo } from './ventasDelPeriodo'
 
 /** Qué se incluye: todo lo que pasó, o solo lo que tiene respaldo fiscal. */
 export type CriterioResultados = 'gestion' | 'fiscal'
@@ -115,11 +116,15 @@ export function calcularEstadoResultados({
   // criterio de gestión entran, porque son plata que entró de verdad.
   const delPeriodo = facturas.filter((f) => delAnio(f, anio) && (criterio === 'gestion' || !f.esInterna))
 
-  const emitidas = delPeriodo.filter((f) => f.tipo === 'emitida')
   const recibidas = delPeriodo.filter((f) => f.tipo === 'recibida')
 
-  const ventasNetas = emitidas.reduce((s, f) => s + neto(f), 0)
-  const ventasSinFactura = criterio === 'gestion' ? emitidas.filter((f) => f.esInterna).reduce((s, f) => s + neto(f), 0) : 0
+  // La misma cuenta que el Dashboard, Presupuesto vs. Real y Márgenes, para que las cuatro
+  // pantallas den el mismo total por el mismo período — ver ventasDelPeriodo.ts. Acá se mide por
+  // el neto sin IVA, que es lo que corresponde a un estado de resultados: el impuesto no es
+  // ingreso del negocio.
+  const ventas = ventasDelPeriodo(delPeriodo, () => true, neto)
+  const ventasNetas = ventas.total
+  const ventasSinFactura = ventas.sinFactura
 
   // Las compras clasificadas como mercadería o insumos son el costo; el resto son gastos. Un
   // proveedor sin clasificar cae en "otros", que es donde menos daño hace: no infla el costo de

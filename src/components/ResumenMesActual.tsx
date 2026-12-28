@@ -4,15 +4,18 @@ import type { ResumenMes, Variacion } from '../lib/dashboardMes'
 
 // Cómo viene el mes, contra el anterior.
 //
-// Facturado y cobrado van separados a propósito: se puede tener un mes excelente de ventas y no
+// Vendido y cobrado van separados a propósito: se puede tener un mes excelente de ventas y no
 // haber visto un peso. Es, de hecho, la diferencia que más problemas de caja explica, y mostrar
 // solo una de las dos esconde justo eso.
+//
+// "Vendiste" es el total, con factura y sin factura, porque es lo que el negocio vendió. El
+// desglose va debajo: lo facturado es lo único que mira ARCA, pero no es lo único que se vendió.
 
 interface Props {
   actual: ResumenMes
   anterior: ResumenMes
   variaciones: {
-    facturado: Variacion
+    vendido: Variacion
     cobrado: Variacion
     pagado: Variacion
     margen: Variacion
@@ -61,11 +64,16 @@ export function Tendencia({ v, bueno = 'sube' }: { v: Variacion; bueno?: 'sube' 
 function Celda({
   etiqueta,
   valor,
+  detalle,
   v,
   bueno = 'sube',
 }: {
   etiqueta: string
   valor: string
+  /** Lo que haya que aclarar debajo del número, cuando el número solo no alcanza. Va en
+   * renglones separados: una sola línea con separadores se parte sola en una columna angosta y
+   * deja el separador colgando al final. */
+  detalle?: string[]
   v: Variacion
   bueno?: 'sube' | 'baja'
 }) {
@@ -77,6 +85,11 @@ function Celda({
       <p className="text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>
         {valor}
       </p>
+      {detalle?.map((linea) => (
+        <p key={linea} className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+          {linea}
+        </p>
+      ))}
       <p className="mt-1">
         <Tendencia v={v} bueno={bueno} />
       </p>
@@ -85,7 +98,7 @@ function Celda({
 }
 
 export function ResumenMesActual({ actual, anterior, variaciones, onVerComprobantes }: Props) {
-  const sinNada = actual.facturado === 0 && actual.cobrado === 0 && actual.pagado === 0
+  const sinNada = actual.ventas.total === 0 && actual.cobrado === 0 && actual.pagado === 0
   return (
     <section
       className="mb-6 rounded-xl border p-5"
@@ -117,7 +130,22 @@ export function ResumenMesActual({ actual, anterior, variaciones, onVerComproban
         </p>
       ) : (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <Celda etiqueta="Facturaste" valor={formatoMoneda(actual.facturado)} v={variaciones.facturado} />
+          {/* El total vendido, y debajo cuánto tiene factura y cuánto no. Mostrar solo lo
+              facturado escondía las ventas cargadas desde Ingresos y gastos, y dejaba al Dashboard
+              dando un número más chico que Márgenes por el mismo mes. */}
+          <Celda
+            etiqueta="Vendiste"
+            valor={formatoMoneda(actual.ventas.total)}
+            detalle={
+              actual.ventas.sinFactura !== 0
+                ? [
+                    `${formatoMoneda(actual.ventas.facturado)} facturado`,
+                    `${formatoMoneda(actual.ventas.sinFactura)} sin factura`,
+                  ]
+                : undefined
+            }
+            v={variaciones.vendido}
+          />
           <Celda etiqueta="Cobraste" valor={formatoMoneda(actual.cobrado)} v={variaciones.cobrado} />
           <Celda etiqueta="Pagaste" valor={formatoMoneda(actual.pagado)} v={variaciones.pagado} bueno="baja" />
           <Celda

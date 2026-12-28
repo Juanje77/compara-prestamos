@@ -8,21 +8,24 @@
 // efectivamente se movió. No hay ningún dato nuevo que el usuario tenga que cargar.
 
 import { montoConSigno, type Factura, type Pago } from './cfo'
+import { comprasDelPeriodo, enElMes, ventasDelPeriodo, type TotalDelPeriodo } from './ventasDelPeriodo'
 
 export interface ResumenMes {
   /** YYYY-MM */
   mes: string
-  /** Ventas netas facturadas en el mes (las notas de crédito restan). */
-  facturado: number
-  /** Compras netas del mes. */
-  comprado: number
+  /** Lo vendido en el mes, separado en facturado y sin factura (las notas de crédito restan).
+   * Es la misma cuenta que usan Márgenes, Presupuesto vs. Real y el Estado de resultados —
+   * ver ventasDelPeriodo.ts. */
+  ventas: TotalDelPeriodo
+  /** Lo comprado en el mes, con la misma separación. */
+  compras: TotalDelPeriodo
   /** Lo que entró: pagos recibidos de facturas emitidas. */
   cobrado: number
   /** Lo que salió: pagos hechos sobre facturas recibidas. */
   pagado: number
   /** facturado - comprado. */
   margen: number
-  /** El margen como porcentaje de lo facturado. 0 si no se facturó nada: un porcentaje sobre
+  /** El margen como porcentaje de lo vendido. 0 si no se vendió nada: un porcentaje sobre
    * cero no existe, y mostrar 100% o -100% sería inventar una tendencia. */
   margenPct: number
 }
@@ -45,21 +48,18 @@ export function mesAnterior(mes: string): string {
  * excelente de ventas y no haber visto un peso. Es, de hecho, la diferencia que más problemas de
  * caja explica.
  *
- * Los comprobantes internos quedan afuera de lo facturado —no son comprobantes fiscales, mismo
- * criterio que IVA, Ingresos Brutos y Monotributo—, pero sus pagos sí cuentan en lo cobrado:
- * la plata entró igual, tenga o no respaldo fiscal.
+ * Los comprobantes internos NO quedan afuera: son ventas de verdad y el negocio las hizo. Van
+ * separados en `ventas.sinFactura` para que se vea cuánto del total no tiene respaldo fiscal,
+ * pero el total es el total. Lo fiscal sigue saliendo de `ventas.facturado`, que es exactamente
+ * lo que miran IVA, Ingresos Brutos y Monotributo, y eso no cambió.
  */
 export function resumenDelMes(facturas: Factura[], pagos: Pago[], mes: string): ResumenMes {
-  let facturado = 0
-  let comprado = 0
-  const tipoPorFactura = new Map<string, Factura>()
+  const delMes = enElMes(mes)
+  const ventas = ventasDelPeriodo(facturas, delMes)
+  const compras = comprasDelPeriodo(facturas, delMes)
 
-  for (const f of facturas) {
-    tipoPorFactura.set(f.id, f)
-    if (mesDe(f.fecha) !== mes || f.esInterna) continue
-    if (f.tipo === 'emitida') facturado += montoConSigno(f)
-    else comprado += montoConSigno(f)
-  }
+  const tipoPorFactura = new Map(facturas.map((f) => [f.id, f]))
+  const conPagos = new Set(pagos.map((p) => p.facturaId))
 
   let cobrado = 0
   let pagado = 0
@@ -73,15 +73,36 @@ export function resumenDelMes(facturas: Factura[], pagos: Pago[], mes: string): 
     else pagado += p.monto
   }
 
-  const margen = facturado - comprado
+  // Lo que ya se cobró o se pagó pero nunca generó un Pago.
+  //
+  // Una venta de Ingresos y gastos, del chat o del mostrador nace cumplida porque se carga DESPUÉS
+  // de que la plata se movió: nadie la "va a cobrar", ya la cobró. Como no deja un Pago detrás, el
+  // Dashboard mostraba "Cobraste $0" en un mes con ventas cargadas. Lo mismo pasa con el tilde de
+  // cobrada/pagada en Comprobantes, que mueve la cuenta en Tesorería pero tampoco deja un Pago.
+  //
+  // Una factura que todavía no se cobró NO entra: sin el tilde no está cumplida. Y la que se cobró
+  // por cuenta corriente o con un cheque tiene su Pago, que es el que la cuenta — por eso se
+  // saltea cualquier comprobante que tenga pagos: contarlo acá además sería contarlo dos veces.
+  //
+  // La fecha es la misma que usa Tesorería para mover la cuenta (fechaEstimadaCobroPago, y si no
+  // hay, la del comprobante): una factura de noviembre que se cobró en diciembre entró en
+  // diciembre, y ponerla en noviembre movería la plata al mes equivocado.
+  for (const f of facturas) {
+    if (!f.cumplido || conPagos.has(f.id)) continue
+    if (mesDe(f.fechaEstimadaCobroPago ?? f.fecha) !== mes) continue
+    if (f.tipo === 'emitida') cobrado += montoConSigno(f)
+    else pagado += montoConSigno(f)
+  }
+
+  const margen = ventas.total - compras.total
   return {
     mes,
-    facturado,
-    comprado,
+    ventas,
+    compras,
     cobrado,
     pagado,
     margen,
-    margenPct: facturado > 0 ? (margen / facturado) * 100 : 0,
+    margenPct: ventas.total > 0 ? (margen / ventas.total) * 100 : 0,
   }
 }
 

@@ -33,7 +33,13 @@ export interface FotoMensual {
   endeudamientoMeses?: number
   /** Saldo en caja y bancos al momento de la foto. */
   caja?: number
+  /** Solo lo fiscal. Se guarda con el mismo significado que siempre tuvo: las fotos viejas
+   * tienen este número y cambiárselo ahora rompería la comparación con los meses anteriores,
+   * que es justo para lo que sirve el historial. */
   facturado?: number
+  /** Lo vendido de verdad: facturado + sin factura. No está en las fotos anteriores a que el
+   * Dashboard empezara a mostrar el total — ver ventasDelPeriodo.ts. */
+  vendido?: number
   cobrado?: number
   pagado?: number
 }

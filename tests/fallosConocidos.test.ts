@@ -315,3 +315,43 @@ describe('las contrapartes se comparan normalizadas', () => {
     expect(unificar).not.toMatch(/monto:/)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Las ventas del mes cambiaban según la pantalla — $944.300 vs $1.518.000
+// ---------------------------------------------------------------------------
+
+describe('una sola cuenta de ventas para todas las pantallas', () => {
+  const dashboard = readFileSync('src/lib/dashboardMes.ts', 'utf8')
+  const resultados = readFileSync('src/lib/estadoResultados.ts', 'utf8')
+  const ventas = readFileSync('src/lib/ventasDelPeriodo.ts', 'utf8')
+
+  it('el Dashboard no vuelve a contar las ventas por su cuenta', () => {
+    // Era su propio bucle, con `|| f.esInterna`, lo que lo dejaba abajo de las otras pantallas.
+    expect(dashboard).toMatch(/ventasDelPeriodo\(/)
+    expect(dashboard).not.toMatch(/f\.esInterna\) continue/)
+  })
+
+  it('el Estado de resultados usa la misma cuenta', () => {
+    expect(resultados).toMatch(/ventasDelPeriodo\(delPeriodo/)
+  })
+
+  it('"Cobraste" cuenta lo cumplido que no dejó un Pago, y una sola vez', () => {
+    // Sin esto el Dashboard mostraba "Cobraste $0" en un mes con ventas cargadas; sin el
+    // `conPagos` las contaría dos veces.
+    expect(dashboard).toMatch(/if \(!f\.cumplido \|\| conPagos\.has\(f\.id\)/)
+  })
+
+  it('lo fiscal sigue mirando solo lo facturado', () => {
+    // IVA, Ingresos Brutos, Monotributo y el Excel del contador. Si alguno empezara a contar los
+    // internos, el usuario pagaría impuestos sobre ventas que no se facturaron.
+    expect(readFileSync('src/lib/monotributo.ts', 'utf8')).toMatch(/!f\.esInterna/)
+    expect(readFileSync('src/lib/contadorExport.ts', 'utf8')).toMatch(/!f\.esInterna/)
+    const cfo = readFileSync('src/lib/cfo.ts', 'utf8')
+    expect(cfo).toMatch(/if \(f\.esInterna\) continue/)
+    expect(cfo).toMatch(/if \(f\.tipo !== 'emitida' \|\| f\.esInterna\) continue/)
+  })
+
+  it('el total es siempre facturado + sin factura, no otra cosa', () => {
+    expect(ventas).toMatch(/r\.total = r\.facturado \+ r\.sinFactura/)
+  })
+})
