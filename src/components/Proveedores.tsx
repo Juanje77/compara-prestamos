@@ -6,15 +6,27 @@ import { formatoMoneda } from '../lib/finance'
 import { IconButton } from './IconButton'
 import { Card } from './Card'
 import { Button } from './Button'
+import { UnificarContrapartes } from './UnificarContrapartes'
+import type { PlanDeUnificacion } from '../lib/unificarContrapartes'
 
 interface Props {
   proveedores: ProveedorResumen[]
   onClasificar: (proveedor: string, categoria: string) => void
   onAgregarManual: (proveedor: string, categoria: string) => void
   onEliminarManual: (proveedor: string) => void
+  /** Qué cambiaría al unificar dos nombres. No escribe nada: es la vista previa que se confirma. */
+  planificarUnificacion?: (destino: string, absorbidos: string[]) => PlanDeUnificacion
+  onUnificar?: (destino: string, absorbidos: string[]) => void
 }
 
-export function Proveedores({ proveedores, onClasificar, onAgregarManual, onEliminarManual }: Props) {
+export function Proveedores({
+  proveedores,
+  onClasificar,
+  onAgregarManual,
+  onEliminarManual,
+  planificarUnificacion,
+  onUnificar,
+}: Props) {
   const [nombreNuevo, setNombreNuevo] = useState('')
   const [categoriaNueva, setCategoriaNueva] = useState(CATEGORIAS_GASTO[0].key)
 
@@ -134,6 +146,15 @@ export function Proveedores({ proveedores, onClasificar, onAgregarManual, onElim
             </tbody>
           </table>
         </div>
+      )}
+
+      {planificarUnificacion && onUnificar && (
+        <UnificarContrapartes
+          queEs="proveedor"
+          nombres={proveedores.map((p) => p.proveedor)}
+          planificar={planificarUnificacion}
+          onConfirmar={onUnificar}
+        />
       )}
     </Card>
   )

@@ -275,3 +275,43 @@ describe('la proyección no cuenta dos veces lo ya cobrado', () => {
     expect(page).toMatch(/return fechaLocalISO\(new Date\(\)\)/)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Clientes duplicados — "CLIENTES" y "clientes" figuraban como dos
+// ---------------------------------------------------------------------------
+
+describe('las contrapartes se comparan normalizadas', () => {
+  const cfo = readFileSync('src/lib/cfo.ts', 'utf8')
+  const unificar = readFileSync('src/lib/unificarContrapartes.ts', 'utf8')
+  const chat = readFileSync('src/lib/chatComandos.ts', 'utf8')
+
+  it('ninguna agrupación usa el texto crudo de contraparte como clave', () => {
+    // Era exactamente eso lo que partía un cliente en dos según cómo se hubiera escrito el nombre.
+    expect(cfo).not.toMatch(/mapa\.set\(f\.contraparte/)
+    expect(cfo).not.toMatch(/mapa\.get\(f\.contraparte\)/)
+  })
+
+  it('las cuatro agrupaciones pasan por claveContraparte', () => {
+    // Clientes, Proveedores, el ranking y las cuentas corrientes.
+    const usos = cfo.match(/claveContraparte\(/g) ?? []
+    expect(usos.length).toBeGreaterThanOrEqual(4)
+  })
+
+  it('el nombre que se muestra es el que escribió el usuario', () => {
+    // Nunca la clave normalizada: se vería como un error de la app.
+    expect(cfo).toMatch(/nombreParaMostrar\(/)
+  })
+
+  it('una carga sin contraparte no crea un cliente ni un proveedor', () => {
+    expect(cfo).toMatch(/if \(esSinIdentificar\(f\.contraparte\)\) continue/)
+    expect(chat).toMatch(/: SIN_IDENTIFICAR/)
+  })
+
+  it('unificar nunca lo hace sola: planificar no escribe nada', () => {
+    // planificarUnificacion arma la vista previa que se le muestra al usuario; recién
+    // aplicarUnificacion toca los datos, y solo el texto del nombre.
+    expect(unificar).toMatch(/export function planificarUnificacion/)
+    expect(unificar).toMatch(/contraparte: plan\.destino/)
+    expect(unificar).not.toMatch(/monto:/)
+  })
+})

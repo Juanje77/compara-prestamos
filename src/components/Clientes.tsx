@@ -5,14 +5,19 @@ import { formatoMoneda } from '../lib/finance'
 import { IconButton } from './IconButton'
 import { Card } from './Card'
 import { Button } from './Button'
+import { UnificarContrapartes } from './UnificarContrapartes'
+import type { PlanDeUnificacion } from '../lib/unificarContrapartes'
 
 interface Props {
   clientes: ClienteResumen[]
   onAgregarManual: (cliente: string) => void
   onEliminarManual: (cliente: string) => void
+  /** Qué cambiaría al unificar dos nombres. No escribe nada: es la vista previa que se confirma. */
+  planificarUnificacion?: (destino: string, absorbidos: string[]) => PlanDeUnificacion
+  onUnificar?: (destino: string, absorbidos: string[]) => void
 }
 
-export function Clientes({ clientes, onAgregarManual, onEliminarManual }: Props) {
+export function Clientes({ clientes, onAgregarManual, onEliminarManual, planificarUnificacion, onUnificar }: Props) {
   const [nombreNuevo, setNombreNuevo] = useState('')
 
   function handleSubmit(e: React.FormEvent) {
@@ -85,6 +90,15 @@ export function Clientes({ clientes, onAgregarManual, onEliminarManual }: Props)
             </tbody>
           </table>
         </div>
+      )}
+
+      {planificarUnificacion && onUnificar && (
+        <UnificarContrapartes
+          queEs="cliente"
+          nombres={clientes.map((c) => c.cliente)}
+          planificar={planificarUnificacion}
+          onConfirmar={onUnificar}
+        />
       )}
     </Card>
   )

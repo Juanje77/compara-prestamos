@@ -34,6 +34,8 @@ import { useCotizaciones } from '../lib/useCotizaciones'
 import { ResumenMesActual } from '../components/ResumenMesActual'
 import { armarMovimientos } from '../lib/movimientosDelNegocio'
 import { calcularCajaAlDia } from '../lib/cajaAlDia'
+import { aplicarUnificacion, planificarUnificacion } from '../lib/unificarContrapartes'
+import { claveContraparte } from '../lib/identidadContraparte'
 import { fechaLocalISO } from '../lib/semanas'
 import { calcularPosicionFinanciera, type OrigenMovimiento } from '../lib/posicionFinanciera'
 import { obtenerMovimientos } from '../lib/movimientosSemana'
@@ -1179,6 +1181,59 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
 
   function handleEliminarClienteManual(cliente: string) {
     setClientesManual((prev) => prev.filter((c) => c !== cliente))
+  }
+
+  /**
+   * Unificar dos contrapartes que son la misma persona escrita distinto.
+   *
+   * Solo cambia el texto de `contraparte` en los comprobantes y remitos de ESE lado (un cliente y
+   * un proveedor que se llamen igual siguen siendo dos). Ni un importe, ni una fecha, ni un pago
+   * imputado se tocan. Nunca se hace sola: la pantalla muestra antes qué registros cambian y pide
+   * confirmación — ver unificarContrapartes.ts.
+   */
+  function planDeUnificacion(tipo: TipoFactura) {
+    return (destino: string, absorbidos: string[]) =>
+      planificarUnificacion(
+        destino,
+        absorbidos,
+        facturasCargadas.filter((f) => f.tipo === tipo),
+        remitos.filter((r) => r.tipo === tipo),
+      )
+  }
+
+  function unificarContrapartes(tipo: TipoFactura, destino: string, absorbidos: string[]) {
+    const plan = planDeUnificacion(tipo)(destino, absorbidos)
+    if (plan.absorbidos.length === 0) return
+    const aplicado = aplicarUnificacion(plan, facturasCargadas, remitos)
+    setFacturasCargadas(aplicado.facturas)
+    setRemitos(aplicado.remitos)
+
+    const absorbido = (nombre: string) =>
+      plan.absorbidos.some((n) => claveContraparte(n) === claveContraparte(nombre))
+
+    if (tipo === 'emitida') {
+      // El nombre absorbido deja de existir; el destino queda, aunque no estuviera cargado a mano.
+      setClientesManual((prev) => {
+        const resto = prev.filter((c) => !absorbido(c))
+        return resto.some((c) => claveContraparte(c) === claveContraparte(destino)) ? resto : [...resto, destino]
+      })
+    } else {
+      // La categoría del absorbido no se pierde: si el destino no tenía una, se queda con la suya.
+      setClasificaciones((prev) => {
+        const siguiente: typeof prev = {}
+        let heredada = ''
+        for (const [proveedor, categoria] of Object.entries(prev)) {
+          if (absorbido(proveedor)) {
+            if (!heredada) heredada = categoria
+            continue
+          }
+          siguiente[proveedor] = categoria
+        }
+        const yaEstaba = Object.keys(siguiente).find((n) => claveContraparte(n) === claveContraparte(destino))
+        if (yaEstaba) return siguiente
+        return { ...siguiente, [destino]: heredada }
+      })
+    }
   }
 
   /** Si una factura se marca cobrada/pagada con cheque desde cualquier lado (el tilde de
@@ -2480,6 +2535,8 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           onClasificar={handleClasificarProveedor}
           onAgregarManual={handleAgregarProveedorManual}
           onEliminarManual={handleEliminarProveedorManual}
+          planificarUnificacion={planDeUnificacion('recibida')}
+          onUnificar={(destino, absorbidos) => unificarContrapartes('recibida', destino, absorbidos)}
         />
       )}
 
@@ -2488,6 +2545,8 @@ export function EmpresasPage({ esPremium, esFull = false, acceso, aviso }: Props
           clientes={clientes}
           onAgregarManual={handleAgregarClienteManual}
           onEliminarManual={handleEliminarClienteManual}
+          planificarUnificacion={planDeUnificacion('emitida')}
+          onUnificar={(destino, absorbidos) => unificarContrapartes('emitida', destino, absorbidos)}
         />
       )}
 

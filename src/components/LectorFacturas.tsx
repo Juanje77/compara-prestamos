@@ -120,6 +120,10 @@ export function LectorFacturas({ facturas, onAgregar }: Props) {
       tipo: 'recibida',
       tipoComprobante: leida.tipoComprobante ?? 'factura',
       contraparte: leida.razonSocialEmisor?.trim() || formatearCuit(leida.cuitEmisor ?? '') || 'Proveedor',
+      // El CUIT se guarda como dato y no solo como nombre de respaldo: ya viene verificado contra
+      // el padrón de ARCA, y es lo único que identifica a un proveedor con certeza. Donde está,
+      // manda sobre el nombre al agrupar — ver identidadContraparte.ts.
+      ...(leida.cuitEmisor ? { cuitContraparte: leida.cuitEmisor } : {}),
       monto: leida.total,
       iva: leida.iva,
       fecha: leida.fecha,

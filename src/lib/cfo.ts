@@ -1,5 +1,6 @@
 import type { Moneda } from './cotizaciones'
 import { formatoMoneda } from './finance'
+import { claveContraparte, esSinIdentificar, nombreParaMostrar } from './identidadContraparte'
 
 export interface CuentaBancaria {
   id: string
@@ -11,6 +12,17 @@ export interface CuentaBancaria {
   /** Sin valor significa pesos: es lo que había antes de que existieran los dólares acá, y todo
    * lo ya cargado tiene que seguir valiendo exactamente lo mismo. */
   moneda?: Moneda
+}
+
+/**
+ * El CUIT de la contraparte de un comprobante, si en algún lado quedó guardado: el que trae el
+ * lector de facturas ya verificado contra el padrón, o el del receptor cuando la factura se emitió
+ * ante ARCA. Sin CUIT, las contrapartes se comparan por nombre.
+ */
+export function cuitDeContraparte(f: Factura): string | undefined {
+  if (f.cuitContraparte) return f.cuitContraparte
+  if (f.receptor?.documentoTipo === 'cuit') return f.receptor.documentoNumero
+  return undefined
 }
 
 export function calcularSaldoTotalBancos(cuentas: CuentaBancaria[]): number {
@@ -600,6 +612,10 @@ export interface Factura {
   fechaEstimadaCobroPago?: string
   /** Si ya se cobró (emitida) o se pagó (recibida) en la realidad. */
   cumplido?: boolean
+  /** CUIT de la contraparte, cuando se lo pudo saber: lo trae el lector de facturas ya verificado
+   * contra el padrón de ARCA. Es opcional y su ausencia no cambia nada: sin CUIT, las contrapartes
+   * se comparan por nombre. Donde está, manda — ver identidadContraparte.ts. */
+  cuitContraparte?: string
   /** En cuántas cuotas mensuales se cobra/paga — por defecto 1 (de contado). Solo afecta el
    * impacto en la caja mes a mes (Dashboard y Presupuesto vs. Real): el total facturado y el
    * margen bruto siempre usan el monto completo, sin importar en cuántas cuotas se pague. */
@@ -736,21 +752,32 @@ export interface ProveedorResumen {
  * sin tener todavía ninguna factura cargada, con su categoría asignada (vacío si no tiene).
  */
 export function listarProveedores(facturas: Factura[], clasificaciones: ClasificacionesProveedores): ProveedorResumen[] {
-  const mapa = new Map<string, { total: number; cantidad: number }>()
+  const mapa = new Map<string, { total: number; cantidad: number; variantes: string[] }>()
   for (const f of facturas) {
     if (f.tipo !== 'recibida') continue
-    const actual = mapa.get(f.contraparte) ?? { total: 0, cantidad: 0 }
+    // Una carga sin contraparte no es un proveedor — ver identidadContraparte.ts.
+    if (esSinIdentificar(f.contraparte)) continue
+    const clave = claveContraparte(f.contraparte, cuitDeContraparte(f))
+    const actual = mapa.get(clave) ?? { total: 0, cantidad: 0, variantes: [] }
     actual.total += montoConSigno(f)
     actual.cantidad += 1
-    mapa.set(f.contraparte, actual)
+    actual.variantes.push(f.contraparte)
+    mapa.set(clave, actual)
   }
-  for (const proveedor of Object.keys(clasificaciones)) {
-    if (!mapa.has(proveedor)) mapa.set(proveedor, { total: 0, cantidad: 0 })
+  // Las clasificaciones se guardan por nombre, tal como se escribió. Se buscan por la misma clave
+  // normalizada: si no, al unificar dos formas del mismo proveedor se perdería su categoría.
+  const categoriaPorClave = new Map<string, string>()
+  for (const [proveedor, categoria] of Object.entries(clasificaciones)) {
+    const clave = claveContraparte(proveedor)
+    if (!categoriaPorClave.has(clave)) categoriaPorClave.set(clave, categoria)
+    const actual = mapa.get(clave)
+    if (actual) actual.variantes.push(proveedor)
+    else mapa.set(clave, { total: 0, cantidad: 0, variantes: [proveedor] })
   }
   return [...mapa.entries()]
-    .map(([proveedor, { total, cantidad }]) => ({
-      proveedor,
-      categoria: clasificaciones[proveedor] ?? '',
+    .map(([clave, { total, cantidad, variantes }]) => ({
+      proveedor: nombreParaMostrar(variantes),
+      categoria: categoriaPorClave.get(clave) ?? '',
       totalFacturado: total,
       cantidad,
     }))
@@ -769,19 +796,31 @@ export interface ClienteResumen {
  * categorías de gasto — eso solo tiene sentido del lado de lo que compra el negocio.
  */
 export function listarClientes(facturas: Factura[], clientesManual: string[]): ClienteResumen[] {
-  const mapa = new Map<string, { total: number; cantidad: number }>()
+  const mapa = new Map<string, { total: number; cantidad: number; variantes: string[] }>()
   for (const f of facturas) {
     if (f.tipo !== 'emitida') continue
-    const actual = mapa.get(f.contraparte) ?? { total: 0, cantidad: 0 }
+    // Una carga sin contraparte no es un cliente — ver identidadContraparte.ts.
+    if (esSinIdentificar(f.contraparte)) continue
+    const clave = claveContraparte(f.contraparte, cuitDeContraparte(f))
+    const actual = mapa.get(clave) ?? { total: 0, cantidad: 0, variantes: [] }
     actual.total += montoConSigno(f)
     actual.cantidad += 1
-    mapa.set(f.contraparte, actual)
+    actual.variantes.push(f.contraparte)
+    mapa.set(clave, actual)
   }
   for (const cliente of clientesManual) {
-    if (!mapa.has(cliente)) mapa.set(cliente, { total: 0, cantidad: 0 })
+    if (esSinIdentificar(cliente)) continue
+    const clave = claveContraparte(cliente)
+    const actual = mapa.get(clave)
+    if (actual) actual.variantes.push(cliente)
+    else mapa.set(clave, { total: 0, cantidad: 0, variantes: [cliente] })
   }
-  return [...mapa.entries()]
-    .map(([cliente, { total, cantidad }]) => ({ cliente, totalFacturado: total, cantidad }))
+  return [...mapa.values()]
+    .map(({ total, cantidad, variantes }) => ({
+      cliente: nombreParaMostrar(variantes),
+      totalFacturado: total,
+      cantidad,
+    }))
     .sort((a, b) => b.totalFacturado - a.totalFacturado)
 }
 
@@ -964,15 +1003,18 @@ export interface RankingContraparte {
 
 /** Top clientes (emitidas) o proveedores (recibidas) por monto neto acumulado. */
 export function calcularRanking(facturas: Factura[], tipo: TipoFactura, top = 5): RankingContraparte[] {
-  const mapa = new Map<string, { monto: number; cantidad: number }>()
+  const mapa = new Map<string, { monto: number; cantidad: number; variantes: string[] }>()
   for (const f of facturas.filter((x) => x.tipo === tipo)) {
-    const actual = mapa.get(f.contraparte) ?? { monto: 0, cantidad: 0 }
+    if (esSinIdentificar(f.contraparte)) continue
+    const clave = claveContraparte(f.contraparte, cuitDeContraparte(f))
+    const actual = mapa.get(clave) ?? { monto: 0, cantidad: 0, variantes: [] }
     actual.monto += montoConSigno(f)
     actual.cantidad += 1
-    mapa.set(f.contraparte, actual)
+    actual.variantes.push(f.contraparte)
+    mapa.set(clave, actual)
   }
-  return [...mapa.entries()]
-    .map(([contraparte, { monto, cantidad }]) => ({ contraparte, monto, cantidad }))
+  return [...mapa.values()]
+    .map(({ monto, cantidad, variantes }) => ({ contraparte: nombreParaMostrar(variantes), monto, cantidad }))
     .sort((a, b) => b.monto - a.monto)
     .slice(0, top)
 }
@@ -1928,23 +1970,36 @@ export function agruparCuentaCorriente(
   anticipos: Anticipo[],
   tipo: TipoFactura,
 ): CuentaCorrienteContraparte[] {
+  // Se agrupa por la MISMA clave que Clientes y Proveedores —sin mayúsculas, sin acentos, y el
+  // CUIT por encima del nombre— para que una cuenta corriente no quede partida en dos porque el
+  // nombre se escribió de dos formas. Ver identidadContraparte.ts.
   const facturasPorContraparte = new Map<string, Factura[]>()
   const notasPorContraparte = new Map<string, Factura[]>()
+  const variantesPorClave = new Map<string, string[]>()
+  const anotarNombre = (clave: string, nombre: string) => {
+    const lista = variantesPorClave.get(clave) ?? []
+    lista.push(nombre)
+    variantesPorClave.set(clave, lista)
+  }
   for (const f of facturas) {
     if (f.tipo !== tipo || f.cumplido) continue
     // Una nota de débito (un recargo, un interés) es deuda que se cobra igual que una factura:
     // va al mismo grupo, tiene saldo, se le imputan pagos y una nota de crédito la puede anular.
     const mapa = f.tipoComprobante === 'nota_credito' ? notasPorContraparte : facturasPorContraparte
-    const lista = mapa.get(f.contraparte) ?? []
+    const clave = claveContraparte(f.contraparte, cuitDeContraparte(f))
+    const lista = mapa.get(clave) ?? []
     lista.push(f)
-    mapa.set(f.contraparte, lista)
+    mapa.set(clave, lista)
+    anotarNombre(clave, f.contraparte)
   }
   const remitosPorContraparte = new Map<string, RemitoPresupuesto[]>()
   for (const r of remitos) {
     if (r.tipo !== tipo || r.estado !== 'pendiente') continue
-    const lista = remitosPorContraparte.get(r.contraparte) ?? []
+    const clave = claveContraparte(r.contraparte)
+    const lista = remitosPorContraparte.get(clave) ?? []
     lista.push(r)
-    remitosPorContraparte.set(r.contraparte, lista)
+    remitosPorContraparte.set(clave, lista)
+    anotarNombre(clave, r.contraparte)
   }
 
   const contrapartes = new Set([
@@ -1995,7 +2050,8 @@ export function agruparCuentaCorriente(
       .sort((a, b) => a.fecha.localeCompare(b.fecha))
     if (facturasConSaldo.length === 0 && remitosConSaldo.length === 0 && creditoSinAplicar === 0) continue
     resultado.push({
-      contraparte,
+      // El nombre con el que se muestra: el que el usuario escribió, no la clave normalizada.
+      contraparte: nombreParaMostrar(variantesPorClave.get(contraparte) ?? [contraparte]),
       totalFacturado: facturasConSaldo.reduce((s, f) => s + f.monto, 0) + remitosConSaldo.reduce((s, r) => s + r.monto, 0),
       totalPagado:
         facturasConSaldo.reduce((s, f) => s + f.montoPagado, 0) + remitosConSaldo.reduce((s, r) => s + r.montoAnticipado, 0),

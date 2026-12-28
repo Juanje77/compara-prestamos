@@ -12,6 +12,7 @@
 // dos clientes, pregunta cuál.
 
 import type { MedioCobro, MedioPago, TipoFactura, TipoMovimientoDiario } from './cfo'
+import { SIN_IDENTIFICAR } from './identidadContraparte'
 
 // ---------------------------------------------------------------------------
 // Importes
@@ -278,7 +279,7 @@ function interpretarConsulta(texto: string, t: string, ctx: Contexto): Comando |
 }
 
 /** El texto que queda como concepto, sacándole el verbo, el importe y el medio. Si no queda nada
- * legible, se usa una descripción genérica en vez de un concepto vacío. */
+ * legible, queda marcado como sin identificar en vez de quedar vacío. */
 function conceptoDe(texto: string): string {
   const limpio = texto
     .replace(/\$?\s*\d[\d.,]*/g, ' ')
@@ -286,5 +287,8 @@ function conceptoDe(texto: string): string {
     .replace(/\b(lucas?|mil|millones?|palos?|de|en|por|con|hoy|ayer|anteayer|efectivo|caja|contado|transferencia|transfer|cheque|qr|d[ée]bito|cr[ée]dito|tarjeta|banco)\b/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  return limpio.length >= 3 ? limpio.charAt(0).toUpperCase() + limpio.slice(1) : 'Movimiento cargado desde el chat'
+  // Sin concepto legible queda SIN_IDENTIFICAR y no una frase cualquiera: facturaDesdeMovimientoDiario
+  // copia el concepto a `contraparte`, así que ese texto terminaba figurando como si fuera un
+  // cliente en la lista de Clientes. Ver identidadContraparte.ts.
+  return limpio.length >= 3 ? limpio.charAt(0).toUpperCase() + limpio.slice(1) : SIN_IDENTIFICAR
 }
